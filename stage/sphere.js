@@ -121,7 +121,7 @@ function blurred(im, w, r) {
 }
 
 const CSS = `
-.ls-host { --ls-bg: #000; --ls-fg: #fff; --ls-dot: #555; position: relative; overflow: hidden; background: var(--ls-bg); color: var(--ls-fg); touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
+.ls-host { --ls-bg: #000; --ls-fg: #fff; --ls-dot: #555; position: relative; overflow: hidden; background: var(--ls-bg); color: var(--ls-fg); touch-action: pan-x pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
 .ls-host canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ls-tiles, .ls-lifts { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .ls-tile { position: absolute; left: 0; top: 0; transform-origin: 0 0; backface-visibility: hidden; visibility: hidden; }

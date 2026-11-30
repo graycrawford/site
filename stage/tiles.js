@@ -488,6 +488,7 @@ function reelMode() {
   function place() {
     const c = named && cols.get(named);
     if (!c || c.hidden || c.x == null || !c.tab) { label.classList.remove('on'); return; }
+    if (box.stale) measure();
     const r = box, z = box.z;
     label.style.top = `${Math.round(r.top + (c.tab.y + c.tab.h / 2) * z - 13)}px`; // 26px tall, centred on the tab
     label.style.right = `${Math.round(innerWidth - (r.left + (c.x - c.tab.w) * z) + 4)}px`;
@@ -501,8 +502,9 @@ function reelMode() {
   const cols = new Map();
   const pos = new Spring(0, { k: OPTS.springK, d: OPTS.springD });
   // Flow's home, before the first entry: the grid narrows by 50vw over it, at one column (FULL) per entry.
-  const home = () => -Math.max(0.4, 0.5 * innerWidth / FULL);
-  addEventListener('resize', () => { if (FLOW && reading && pos.target < 0) { pos.jump(home()); requestAnimationFrame(paint); } }); // home moves with the window's width // ?debug tunes it: k pulls, d keeps velocity (both up: quicker)
+  let LW = document.documentElement.clientWidth; // the layout's width (innerWidth shrinks as a phone pinches in), read on resize only: never between a frame's writes
+  const home = () => -Math.max(0.4, 0.5 * LW / FULL);
+  addEventListener('resize', () => { LW = document.documentElement.clientWidth; if (FLOW && reading && pos.target < 0) { pos.jump(home()); requestAnimationFrame(paint); } }); // home moves with the window's width // ?debug tunes it: k pulls, d keeps velocity (both up: quicker)
   let order = [], reading = false, near = null, raf = 0, last = 0, settle = 0;
   const groupOf = new Map(); // entry → its year or cluster, for the gaps between groups of tabs
   // Sound: only the column you're hovering, else the one in front; every other video plays muted.
@@ -707,7 +709,7 @@ function reelMode() {
     const u = FLOW ? Math.min(1, Math.max(0, 1 - pos.value / home())) : 1, lead = FLOW ? (1 - ease(pos.value)) * (pack - GAP) : 0;
     if (FLOW && u !== cv.u) {
       const a = anchor();
-      cv.u = u; cv.style.setProperty('--u', u); cv.classList.toggle('deep', u > 0.5);
+      cv.u = u; gridScroll.parentElement.style.setProperty('--u', u); /* on the grid's pane, the only place it's used: the reel's columns aren't restyled every frame */ cv.classList.toggle('deep', u > 0.5);
       holdLoops(true); clearTimeout(sliding); sliding = setTimeout(() => holdLoops(false), 150); // tile loops wait out the slide
       if (a) prof('anchor (forces layout)', () => { const r = a.el.getBoundingClientRect(); gridScroll.scrollTop += r.top + a.f * r.height - a.y; });
     }
@@ -780,6 +782,7 @@ function reelMode() {
     const n = pos.value > home() / 2 ? order[Math.round(p)] : null; // nearer home than the first entry: none
     if (n !== near) {
       near = n;
+      sleep(n && cols.get(n));
       voice();
       for (const x of tiles) x.tile.classList.toggle('open', entryOf(x) === n);
       clearTimeout(settle);
@@ -805,7 +808,16 @@ function reelMode() {
     last = 0;
     if (!raf) raf = requestAnimationFrame(frame);
   }
-  new ResizeObserver(() => { measure(); if (reading) { layoutTabs(); paint(); } }).observe(reel);
+  // The reel's size comes with the notice (no layout forced: it resizes every frame of the slide from home); its
+  // place on screen is read only when a label needs it, and the tabs are laid out again only for a new height.
+  let tabsH = -1;
+  new ResizeObserver(([e]) => {
+    const { width, height } = e.contentRect;
+    if (!box || OPTS.fitOpen) measure(); else { W = Math.round(width); box.stale = true; }
+    if (!reading) return;
+    if (height !== tabsH) { tabsH = height; layoutTabs(); }
+    paint();
+  }).observe(reel);
   onOptions = () => {
     pos.tune(OPTS.springK, OPTS.springD);
     measure(); // the packed strip's width can follow an option
@@ -912,12 +924,27 @@ function reelMode() {
 
   // Touch (phones and tablets send no wheel events): a sideways drag moves the reel with the finger,
   // and a flick carries on, easing to rest; up and down stays the column's own scrolling (the reel is
-  // touch-action: pan-y, so the browser hands over only the sideways moves).
-  let drag = null;
+  // touch-action: pan-y, so the browser hands over only the sideways moves). Two fingers are a pinch:
+  // the browser zooms the page, and while it's zoomed in every drag pans it instead (html.zoomed).
+  let drag = null, zoomed = false;
+  const fingers = new Set();
+  const vv = window.visualViewport;
+  vv?.addEventListener('resize', () => {
+    const z = vv.width < document.documentElement.clientWidth * 0.99; // showing less than the whole layout (a phone's resting scale isn't 1)
+    if (z === zoomed) return;
+    zoomed = z; drag = null;
+    document.documentElement.classList.toggle('zoomed', z);
+  });
+  // A live page on a touch screen is asleep (the finger passes to the reel) until tapped; it sleeps again
+  // once another entry is the current one, or at a touch anywhere else.
+  function sleep(except) { for (const c of reel.querySelectorAll(".col.page-card.awake")) if (c !== except) c.classList.remove("awake"); }
+  reel.addEventListener('click', e => { const c = e.target.closest?.('.col.page-card:not(.awake)'); if (c && c.card && c.k === Math.round(pos.value)) c.classList.add('awake'); });
   const pad = FLOW ? cv : reel; // flow: a sideways drag anywhere, the grid too
   pad.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse') { fingers.add(e.pointerId); sleep(e.target.closest?.('.col.page-card')); }
     if (e.target.closest?.('.strip')) return; // a finger drawn along a strip scrubs its steps
     if (!reading || e.pointerType === 'mouse') return;
+    if (zoomed || fingers.size > 1) { drag = null; return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, moves: [] };
   });
   pad.addEventListener('pointermove', e => {
@@ -935,6 +962,7 @@ function reelMode() {
     sideways(-dx / z);
   });
   const lift = e => {
+    fingers.delete(e.pointerId);
     if (!drag || e.pointerId !== drag.id) return;
     const { on, moves } = drag;
     drag = null;

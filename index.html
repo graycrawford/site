@@ -305,7 +305,7 @@
     .cv.reel-mode.reading .pane.home > .scroll { grid-template-columns: minmax(0, 1fr); }
     .cv.reel-mode.reading .tile-col { padding: 22px 8px 160px 12px; }
     .cv.reel-mode.reading .tile .words { font-size: calc(.74rem * var(--ws, 1)); padding: 7px 8px; } /* beside the reel: smaller type, the same inset at every size */
-    .reel { flex: 1 1 0; height: 100%; min-width: 0; position: relative; touch-action: pan-y; } /* unclipped, so shadows fall softly onto the grid; the page clips at the window */
+    .reel { flex: 1 1 0; height: 100%; min-width: 0; position: relative; touch-action: pan-y pinch-zoom; } /* unclipped, so shadows fall softly onto the grid; the page clips at the window */
     .cv.reel-mode:not(.reading) .reel { display: none; }
     /* The reel starts just right of the grid, so the packed columns' tabs settle right beside the tiles. It blends onto the grid
        as one layer (multiply), so shadows and anything overlapping let the tiles show. */
@@ -329,7 +329,7 @@
        start: they never reflow as the split slides, so the grid starts where it will end up. */
     html.top-bar .cv.reel-mode.flow .identity { box-sizing: border-box; display: block; padding: 22px 12px 0 calc(24px - 12px * var(--u)); position: static; width: min(calc((80 - 50 * var(--u)) * 1vw), calc(max(30vw, 324px) + 12px - 12px * var(--u))); } /* the words keep one width as the inset changes; in a narrower window they keep their lines (300px of text: the name over two lines of intro, the tags in two rows) while the grid's pane has room */
     html.top-bar .cv.flow .identity-card::before { display: none; }
-    .cv.flow .tile-col { touch-action: pan-y; } /* sideways drags slide the split */
+    .cv.flow .tile-col { touch-action: pan-y pinch-zoom; } /* sideways drags slide the split */
     .identity .filters button .n { display: none; } /* no counts */
     html.top-bar .identity .intro { flex-basis: 100%; } /* the descriptors always under the name, never beside it */
     html.top-bar .identity .nav { flex-basis: 100%; } /* tw ig on a line of its own, between the bio and the tags */
@@ -340,7 +340,7 @@
     .reel .col { background: var(--background) center / cover no-repeat; height: 100%; left: 0; overflow: visible; position: absolute; top: 0; will-change: transform; }
     /* Its shadow on the column before it: an image strip (cheap to move; no blur), faded by tiles.js. */
     .reel .col > .shade { background: url(/stage/shade.png) 0 0 / 128px 256px repeat-y; height: 100%; pointer-events: none; position: absolute; right: 100%; top: 0; width: 128px; } /* a smooth falloff with blue-noise dither baked in (stage/shade.png), each column's at its own vertical offset, so stacked shadows average out instead of banding */
-    .reel .col > .scroll { height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; touch-action: pan-y; }
+    .reel .col > .scroll { height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; touch-action: pan-y pinch-zoom; }
     /* Bookmarks: a tab of the entry's picture jutting from the column's left edge, in a row of its own,
        so the packed columns' tabs stack into a column. */
     .reel .col .mark { background: none; border: 0; cursor: pointer; height: 16px; left: -16px; padding: 0; position: absolute; top: 30px; width: 16px; z-index: 2; }
@@ -367,6 +367,10 @@
     .entry-view .media.posts > * { break-inside: avoid; margin: 0 0 8px; }
     .entry-view .media.posts > * + * { margin-top: 0; }
     .reel.scrolling iframe { pointer-events: none; }
+    /* Pinched in, the browser pans the zoomed page every way (tiles.js leaves sideways drags alone until it's back to 1). */
+    html.zoomed :is(.reel, .cv.flow .tile-col, .reel .col > .scroll) { touch-action: pan-x pan-y pinch-zoom; }
+    /* Touch: a live page lets the finger pass to the reel until it's tapped (tiles.js), as posts do. */
+    @media (hover: none) and (pointer: coarse) { .reel .col.page-card:not(.awake) .page-frame { pointer-events: none; } }
     /* A live page fills its column; the entry's words float over it, where its own background shows. */
     .reel .col.page-card { background-color: #0b0b0d; } /* dark under the white words until the page (or its still) is there */
     .reel .col.page-card .body { height: 100%; padding: 0; }
