@@ -193,6 +193,14 @@
     .lastname { filter: blur(2.2px); transition: filter .6s var(--good-ease); }
     .lastname:hover { filter: blur(6.5px); }
     .nav { display: flex; gap: 5px; margin-top: 14px; }
+    /* Shown only when clicking the address opened no mail app: the address to copy, or a Gmail draft. */
+    .mailpop { background: var(--background); border-radius: 8px; box-shadow: 0 1px 2px rgba(17, 5, 99, .12), 0 8px 28px rgba(17, 5, 99, .14); font-size: 13px; padding: 10px 12px; position: absolute; z-index: 1000; }
+    .mailpop[hidden] { display: none; }
+    .mailpop p { color: #0008; margin-bottom: 2px; }
+    .mailpop .addr { font-size: 15px; user-select: all; }
+    .mailpop .row { display: flex; gap: 12px; margin-top: 8px; }
+    .mailpop button { background: none; border: 0; color: var(--link-color); cursor: pointer; font: inherit; padding: 0; }
+    .mailpop button:hover { color: #0400ff; }
     .nav-works { display: flex; flex-direction: column; gap: 0; margin-top: 8px; }
     .nav strong { display: contents; }
     .intro {
@@ -578,6 +586,45 @@
         <nav class="nav" aria-label="Primary navigation">
           <a href="https://twitter.com/graycrawford">tw</a>
           <a href="https://www.instagram.com/graycrawford/">ig</a>
+          <a class="mail" data-u="gray" data-d="mac.com"></a>
+          <script>/* built here so the address never sits in the HTML for scrapers */
+            for (const a of document.querySelectorAll('a.mail')) {
+              const addr = a.dataset.u + '@' + a.dataset.d;
+              a.href = 'mailto:' + addr;
+              a.textContent = 'email';
+              // The mail app opens as usual. If nothing took focus 0.9 s later (no mail app), offer copy / Gmail instead.
+              a.addEventListener('click', () => {
+                let left = false;
+                const away = () => { left = true; };
+                addEventListener('blur', away, { once: true });
+                document.addEventListener('visibilitychange', away, { once: true });
+                setTimeout(() => {
+                  removeEventListener('blur', away);
+                  document.removeEventListener('visibilitychange', away);
+                  if (left) return;
+                  let pop = document.querySelector('.mailpop');
+                  if (!pop) {
+                    pop = document.createElement('div');
+                    pop.className = 'mailpop';
+                    pop.setAttribute('role', 'dialog');
+                    pop.innerHTML = '<p>no mail app opened? here it is:</p><div class="addr"></div>'
+                      + '<div class="row"><button class="copy">copy</button><button class="gmail">open in Gmail ↗</button></div>';
+                    pop.querySelector('.copy').onclick = e => navigator.clipboard.writeText(addr).then(() => { e.target.textContent = 'copied'; });
+                    pop.querySelector('.gmail').onclick = () => { open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(addr), '_blank', 'noopener'); pop.hidden = true; };
+                    document.addEventListener('pointerdown', e => { if (!pop.contains(e.target) && !a.contains(e.target)) pop.hidden = true; });
+                    document.addEventListener('keydown', e => { if (e.key === 'Escape') pop.hidden = true; });
+                    document.body.append(pop);
+                  }
+                  pop.querySelector('.addr').textContent = addr;
+                  pop.querySelector('.copy').textContent = 'copy';
+                  pop.hidden = false;
+                  const r = a.getBoundingClientRect();
+                  pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left)) + scrollX + 'px';
+                  pop.style.top = r.bottom + scrollY + 10 + 'px';
+                }, 900);
+              });
+            }
+          </script>
         </nav>
         <i class="bar-break"></i>
         <nav class="filters" aria-label="Filter by kind of work">
