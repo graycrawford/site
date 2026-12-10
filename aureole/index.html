@@ -212,16 +212,27 @@ fn sunSoft(p: vec3f) -> vec3f {
 // rasterised where it lands (r), and how much of the sheet covers the spot (g)
 @group(0) @binding(7) var groundTex: texture_2d<f32>;
 const GEXT = ${GEXT}.0;
-fn groundTap(g: vec2f) -> f32 {
+fn groundTap(g: vec2f) -> vec2f {
   let uv = vec2f(0.5 + 0.5 * g.x / GEXT, 0.5 - 0.5 * g.y / GEXT);
   let e = min(uv, 1.0 - uv);
-  let t = textureSampleLevel(groundTex, lightSamp, uv, 0.0).rg;
-  // r is already weighted by how much the sheet covers this spot (g); plain sunlight takes the remainder
+  let t = textureSampleLevel(groundTex, lightSamp, uv, 0.0).rgb;
+  // The map holds the light of the traced sheet, each ray weighted by how far inside the sheet it started (r),
+  // and the share of each arriving ray that the rim's fade held back (g). Plain sunlight makes up that share.
+  // Rays from the sheet's interior hold nothing back, so the few the ring flings wide can't claim ground they
+  // barely light. Beyond the sheet nothing arrives at all, so there the share is taken from where the unbent
+  // ray through this spot would have started; the larger of the two is used, which leaves no gap between them.
   let plain = max(u.sun.y, 0.0);
-  return mix(plain, t.r + plain * clamp(1.0 - t.g, 0.0, 1.0), smoothstep(0.0, 0.02, min(e.x, e.y)));
+  let q = vec3f(g.x, 0.0, g.y) - (u.lorg.xyz + 0.5 * u.leu.w * (u.leu.xyz + u.lev.xyz) + u.lsh.x * u.lev.xyz);
+  let c = asinh(vec2f(dot(q, u.leu.xyz), dot(q, u.lev.xyz)) * sinh(u.lsh.z) / u.lsh.y) / (2.0 * u.lsh.z);
+  var held = 1.0 - smoothstep(0.5, 0.4, max(abs(c.x), abs(c.y)));
+  // ground on the sun's side of where the sheet starts is reached by no traced ray at all: all plain there
+  if (dot(vec3f(g.x, 0.0, g.y) - u.lorg.xyz, u.lew.xyz) < -u.lew.w) { held = 1.0; }
+  let fill = plain * clamp(max(t.g, held), 0.0, 1.0);
+  return mix(vec2f(plain), vec2f(t.r, t.b) + fill, smoothstep(0.0, 0.02, min(e.x, e.y)));
 }
-fn groundSun(g: vec3f) -> f32 {
-  if (u.ring.w <= 0.0 || u.sun.y < 0.02) { return max(u.sun.y, 0.0); }
+// x: sunlight reaching the ground with nothing in the way; y: the part of it that got past the figure, stream by stream
+fn groundSun(g: vec3f) -> vec2f {
+  if (u.ring.w <= 0.0 || u.sun.y < 0.02) { return vec2f(max(u.sun.y, 0.0)); }
   var s = groundTap(g.xz);
   let r = SUNR * length(g - u.ring.xyz);
   for (var i = 0; i < 8; i++) {
@@ -316,10 +327,11 @@ fn irradiance(nw: vec3f) -> vec3f { return irrBands(nw, 1.0, 1.0); }
 
 // shadow ray that follows the light path back through the field
 fn shadow(p: vec3f, l: vec3f) -> f32 {
-  var x = p; var T = l; var t = 0.012; var s = 1.0; var fin = false;
+  var x = p; var T = l; var t = 0.012; var s = 1.0; var fin = false; var near = 1.0;
   let lens = u.ring.w > 0.0;
-  for (var i = 0; i < 110; i++) {
+  for (var i = 0; i < 240; i++) {
     let d = sdShade(x);
+    near = d;
     s = min(s, 60.0 * d / t);                    // penumbra about 1 degree wide, near the sun's own half degree
     if (d < 0.0004) { s = 0.0; fin = true; break; }   // touched the figure: fully shaded, whatever the ratio above said
     if (t > 6.0) { fin = true; break; }
@@ -329,7 +341,7 @@ fn shadow(p: vec3f, l: vec3f) -> f32 {
     if (lens) { T = bend(T, gradPhi(xm).xyz, h); }
     x = xm + 0.5 * h * T; t += h;
   }
-  if (!fin) { s = 0.0; }                       // still creeping along the figure after all those steps: in its shade
+  if (!fin && near < 0.02) { s = 0.0; }        // out of steps while still creeping along the figure: in its shade (out of steps near the ring is not shade)
   return clamp(s, 0.0, 1.0);
 }
 fn ao(p: vec3f, n: vec3f) -> f32 {
@@ -413,7 +425,8 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
         for (var k = 0.0; k < ns; k += 1.0) {
           let j = fract(jit + 0.61803 * k + 0.37 * f32(i));
           let V = sunAir(o + d * (t + (k + 0.5 + u.fogq.y * (j - 0.5)) * hs));
-          let mu = dot(normalize(V.xyz), d);
+          // where streams cross head-on their directions cancel; dividing by that zero length would give an invalid number
+          let mu = dot(V.xyz / max(length(V.xyz), 1e-4), d);
           let hg = (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * mu, 1e-3), 1.5));
           let ph = mix(hg, 3.0 / (16.0 * PI) * (1.0 + mu * mu), u.fogp.w);      // Henyey-Greenstein to Rayleigh
           // caustic reveal: only the light the lens adds over plain sunlight scatters, and nothing is absorbed
@@ -455,7 +468,7 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
         if (w > 1e-4) {
           let VA = sunAir(pp);
           let vm = VA.w;
-          let ca = clamp(dot(normalize(VA.xyz), -d), -1.0, 1.0);
+          let ca = clamp(dot(VA.xyz / max(length(VA.xyz), 1e-4), -d), -1.0, 1.0);
           let al = acos(ca);
           let ph = (sin(al) + (PI - al) * ca) / PI;
           // snow: a white flake, part matte sphere (lit side faces the light), part ice that throws light forward.
@@ -567,14 +580,25 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
       let db = behindEdge(x, d0);
       dA += db - d0; dB += db - d0; d0 = db;
     }
+    if (!dm) {
+      // Rays that run 200 m without landing are given the photograph along their own direction, while the flat
+      // ground is looked up from the capture point; where the two meet at the horizon they disagree by the camera's
+      // offset from that point, which shows as a seam. Over the last stretch the ground eases into the ray's direction.
+      let far = smoothstep(70.0, 200.0, t);
+      d0 = normalize(mix(d0, T, far)); dA = normalize(mix(dA, T1, far)); dB = normalize(mix(dB, T2, far));
+    }
     let base = env(d0, dA, dB);
     let up = vec3f(0.0, 1.0, 0.0);
     let ea = irradiance(up);
     let es = u.sunE.rgb / u.fogq.z * max(u.sun.y, 0.0);        // the sun as photographed, before the sunlight gain
     let V = sunV(g0);
-    let gs = groundSun(g0);
+    let gs2 = groundSun(g0);
+    let gs = gs2.x;
     var sh = 1.0; var o = 1.0;
     if (length(g0.xz) < 8.0 && V.y > 1e-3) { sh = shadow(g0 + up * 0.004, normalize(V)); o = ao(g0, up); }
+    // One shadow ray is right where sunlight arrives from one direction. Inside a caustic several streams cross,
+    // and the figure may block one and not another, so there the map's own stream-by-stream count takes over.
+    sh = mix(sh, gs2.y / max(gs, 1e-4), smoothstep(0.15, 0.5, abs(gs / max(u.sun.y, 1e-3) - 1.0)));
     col = base * mix((ea * o + u.sunE.rgb * gs * sh) / (ea + es + 1e-6), vec3f(1.0), smoothstep(6.0, 14.0, length(g0.xz)));   // far ground stays as photographed
   } else {
     col = env(T, T1, T2);
@@ -582,15 +606,16 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
   col = pcol + ptr * col;
   col += vec3f(0.35, 0.6, 1.0) * glow * u.camFwd.w;
 
+  if (u.res.z > 4.5) { return vec4f(clamp(col, vec3f(0.0), vec3f(6e4)), 1.0); }   // light meter: linear, before exposure
   if (u.res.z > 1.5) {       // sunlight magnification at the surface, 0.5 = unlensed
     if (kind == 0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-    if (kind == 3) { return vec4f(oetf(vec3f(0.18 * groundSun(x) / max(u.sun.y, 0.05))), 1.0); }
+    if (kind == 3) { return vec4f(oetf(vec3f(0.18 * groundSun(x).x / max(u.sun.y, 0.05))), 1.0); }
     return vec4f(oetf(vec3f(0.18 * length(sunSoft(x)))), 1.0);
   }
   if (u.res.z > 0.5) { return vec4f(vec3f(steps / f32(n)), 1.0); }
 
   // exposure, hue-preserving shoulder up to display peak, extended sRGB
-  col *= u.sun.w;
+  col = clamp(col * u.sun.w, vec3f(0.0), vec3f(1e6));
   let P = u.res.w; let k = min(0.8, P * 0.8);
   let m = max(col.r, max(col.g, col.b));
   if (m > k) {
@@ -651,9 +676,11 @@ const LN = ${LN}u; const LD = ${LD}.0;
     let xm = x + 0.5 * h * T;
     if (lens) { let g = gradPhi(xm).xyz; gm = length(g); T = bend(T, g, h); }
     let xn = xm + 0.5 * h * T;
-    if (land.z < 0.5 && x.y >= 0.0 && xn.y < 0.0) { land = vec3f(mix(x.xz, xn.xz, x.y / (x.y - xn.y)), 1.0); }
+    if (land.z < 0.5 && x.y >= 0.0 && xn.y < 0.0) { land = vec3f(mix(x.xz, xn.xz, x.y / (x.y - xn.y)), 1.0 + blocked); }   // z: 1 landed, 2 landed after meeting the figure
     x = xn;
   }
+  // in the deepest part of a very heavy ring a ray can come out as an invalid number; it is dropped rather than drawn
+  if (!(dot(T, T) < 4.0) || !(dot(x, x) < 1e8)) { rays[i] = Ray(vec4f(r.pos.xyz, r.pos.w + 1.0), vec4f(u.lew.xyz, 0.0), vec4f(blocked, land)); return; }
   rays[i] = Ray(vec4f(x, r.pos.w + 1.0), vec4f(T, alive), vec4f(blocked, land));
 }
 `;
@@ -667,16 +694,18 @@ fn landing(r: Ray) -> vec3f {                 // ground position (x, z) and whet
   let s = -r.pos.y / min(r.dir.y, -1e-3);     // still in the air after the last slice: carry on straight
   return vec3f(r.pos.xz + s * r.dir.xz, select(1.0, 0.0, r.dir.w < 0.5 || r.dir.y > -1e-3 || r.pos.y < 0.0));
 }
-struct GV { @builtin(position) pos: vec4f, @location(0) uv0: vec2f, @location(1) ok: f32 };
+struct GV { @builtin(position) pos: vec4f, @location(0) uv0: vec2f, @location(1) ok: f32, @location(2) open: f32 };
 @vertex fn gvs(@builtin(vertex_index) vi: u32) -> GV {
   const off = array<vec2u, 6>(vec2u(0, 0), vec2u(1, 0), vec2u(0, 1), vec2u(0, 1), vec2u(1, 0), vec2u(1, 1));
   let cell = vi / 6u;
   let g = vec2u(cell % (LN - 1u), cell / (LN - 1u)) + off[vi % 6u];
-  let h = landing(rays[g.y * LN + g.x]);
+  let ray = rays[g.y * LN + g.x];
+  let h = landing(ray);
   var o: GV;
   o.pos = vec4f(h.xy / GEXT, 0.0, 1.0);
   o.uv0 = vec2f(g) + 0.5;
   o.ok = h.z;
+  o.open = select(1.0 - clamp(ray.aux.x, 0.0, 1.0), 2.0 - ray.aux.w, ray.aux.w > 0.5);   // 1 unless the figure stood in this ray's way
   return o;
 }
 @fragment fn gfs(v: GV) -> @location(0) vec4f {
@@ -687,7 +716,8 @@ struct GV { @builtin(position) pos: vec4f, @location(0) uv0: vec2f, @location(1)
   let dens = abs(ax.x * ay.y - ax.y * ay.x) * u.lsh.w * cosh(2.0 * u.lsh.z * c.x) * cosh(2.0 * u.lsh.z * c.y) * ${1 / LN ** 2 / (2 * GEXT / GN) ** 2};
   // the sheet's say fades out over its outer rim, so it hands over to plain sunlight without an edge
   let w = smoothstep(0.5, 0.4, max(abs(c.x), abs(c.y)));
-  return vec4f(dens * w, w, 0.0, 0.0);
+  let dw = min(dens, 2000.0) * w;
+  return vec4f(dw, 1.0 - w, dw * clamp(v.open, 0.0, 1.0), 0.0);   // light kept, the share of this ray the rim fade held back, and the light that got past the figure
 }
 @group(0) @binding(6) var fineTex: texture_3d<f32>;
 @group(0) @binding(7) var fineSamp: sampler;
@@ -746,9 +776,11 @@ struct LV { @builtin(position) pos: vec4f, @location(0) uv0: vec2f, @location(1)
   let ax = dpdx(v.uv0); let ay = dpdy(v.uv0);
   let c = v.uv0 / f32(LN) - 0.5;
   let dens = abs(ax.x * ay.y - ax.y * ay.x) * u.lsh.w * cosh(2.0 * u.lsh.z * c.x) * cosh(2.0 * u.lsh.z * c.y) * ${1 / LUV ** 2};          // wavefront area per plane area
-  if (v.alive < 0.999) { discard; }
+  if (v.alive < 0.999 || !(dot(v.dir, v.dir) < 4.0) || !(dot(v.dir, v.dir) > 1e-8) || !(dens < 1e30)) { discard; }
   let d = normalize(v.dir);
-  let mu = dens / max(dot(d, u.lew.xyz), 0.05);       // flux density across the ray itself
+  // flux density across the ray itself; capped, because the brightest folds otherwise overflow the 16-bit texture
+  // and the overflow reads back as an invalid number (black on screen)
+  let mu = min(dens / max(dot(d, u.lew.xyz), 0.05), 250.0);
   return vec4f(-d * mu, mu * (1.0 - clamp(v.blocked, 0.0, 1.0)));
 }
 `;
@@ -771,38 +803,40 @@ class Spring {                                   // Orbital's critically damped 
 //          default, min, max, log
 const DEF = {
   mass:     [0.012, 0, 0.2],
-  radius:   [0.18, 0.05, 0.8, true],
-  width:    [0.04, 0.008, 0.3, true],
-  height:   [1.86, 0.8, 3.0],
-  tilt:     [0, -90, 90],
-  motes:    [0.5, 0, 1],
-  mote:     [2.0, 0.3, 8, true],
-  fall:     [0.25, 0, 3],
-  fog:      [0.05, 0, 0.5],
+  radius:   [0.4344, 0.05, 0.8, true],
+  width:    [0.018, 0.008, 0.3, true],
+  height:   [1.562, 0.8, 3.0],
+  tilt:     [-29.75, -90, 90],
+  motes:    [0, 0, 1],
+  mote:     [5.0, 0.3, 8, true],
+  fall:     [0, 0, 0.2],
+  fog:      [0, 0, 0.5],
   anisotropy: [0.6, -0.5, 0.95],
   ambient:  [1, 0, 2],
   dispersion: [0, 0, 4],
   rayleigh: [0, 0, 1],
-  step:     [0.03, 0.01, 0.25, true],
+  step:     [0.01, 0.01, 0.25, true],
   jitter:   [1, 0, 1],
-  sun:      [150, -180, 180],
+  sun:      [-152.9, -180, 180],
   sunlight: [1, 0.25, 16, true],
-  caustic:  [0, 0, 2],
-  exposure: [-0.5, -5, 5],
+  caustic:  [0.1676, 0, 2],
+  exposure: [-0.8912, -5, 1],
   peak:     [hdr ? 4 : 1, 1, 12],
   guide:    [0, 0, 1],
 };
 const P = {};
 for (const [k, [v, min, max, log]] of Object.entries(DEF)) P[k] = { v, def: v, min, max, log: !!log, s: new Spring(v) };
 const cur = k => P[k].s.value;
-const cam = { yaw: 0.35, pitch: 0.06, dist: 3.6, ty: 1.4, fov: 38, vy: 0, vp: 0, grab: null };
+const CAM0 = { yaw: 0.1588, pitch: -0.1454, dist: 6.126, ty: 1.4 };   // the opening view (Gray's preset 10, 2026-12-10)
+const cam = { ...CAM0, fov: 38, vy: 0, vp: 0, grab: null };
 const sDist = new Spring(cam.dist), sTy = new Spring(cam.ty);
 let debug = 0, dirty = true;
 const hold = { paused: false, size: null };   // test hook: stop the display loop and pin the canvas size
 
+const FIXED = ['peak', 'guide', 'sunlight', 'mote'];   // not on the panel, held at their defaults: peak follows the display, the guide glow is off, the sun is as photographed, flakes are 5 mm
 try {
   const s = JSON.parse(localStorage.getItem('aureole3') || '{}');
-  for (const k in P) if (typeof s[k] === 'number') { P[k].v = clamp(s[k], P[k].min, P[k].max); P[k].s.value = P[k].v; }
+  for (const k in P) if (typeof s[k] === 'number' && !FIXED.includes(k)) { P[k].v = clamp(s[k], P[k].min, P[k].max); P[k].s.value = P[k].v; }
   if (s.cam) { Object.assign(cam, s.cam, { vy: 0, vp: 0, grab: null }); sDist.value = cam.dist; sTy.value = cam.ty; }
 } catch {}
 const save = () => { try { localStorage.setItem('aureole3', JSON.stringify({ ...Object.fromEntries(Object.entries(P).map(([k, p]) => [k, p.v])), cam: { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, ty: cam.ty } })); } catch {} };
@@ -813,9 +847,9 @@ const set = (k, v) => { P[k].v = clamp(v, P[k].min, P[k].max); hands(); dirty = 
 // A state is every control target, the camera and the sky (peak is left out: it belongs to the display).
 // Recalling one only moves targets, so everything travels on the springs and can be grabbed mid-flight.
 const r4 = x => +(+x).toPrecision(4);
-const snapshot = () => ({ v: Object.fromEntries(Object.keys(P).filter(k => k !== 'peak').map(k => [k, r4(P[k].v)])), cam: [cam.yaw, cam.pitch, cam.dist, cam.ty].map(r4), sky: skyId() });
+const snapshot = () => ({ v: Object.fromEntries(Object.keys(P).filter(k => !FIXED.includes(k)).map(k => [k, r4(P[k].v)])), cam: [cam.yaw, cam.pitch, cam.dist, cam.ty].map(r4), sky: skyId() });
 function applyState(p, jump) {
-  for (const k in p.v ?? {}) if (P[k] && k !== 'peak' && Number.isFinite(p.v[k])) {
+  for (const k in p.v ?? {}) if (P[k] && !FIXED.includes(k) && Number.isFinite(p.v[k])) {
     P[k].v = clamp(p.v[k], P[k].min, P[k].max);
     if (jump) { P[k].s.value = P[k].v; P[k].s.velocity = 0; }
   }
@@ -848,9 +882,10 @@ function dragOn(el, start, change) {
     el.onpointerup = el.onpointercancel = ev => { el.onpointermove = null; };
   };
 }
+const LABEL = { motes: 'snow', sun: 'sun angle' };   // what the panel calls a control, where the stored name is unclear
 const updates = [];
 function rail(k) {
-  const p = P[k], e = $('div', 'rail'), head = $('label', '', k), out = $('output'), track = $('div', 'track'), actual = $('i', 'actual'), target = $('i', 'handle');
+  const p = P[k], e = $('div', 'rail'), head = $('label', '', LABEL[k] ?? k), out = $('output'), track = $('div', 'track'), actual = $('i', 'actual'), target = $('i', 'handle');
   head.append(out); track.append(actual, target); e.append(head, track);
   dragOn(track, () => null, (ev, rect) => set(k, value((ev.clientX - rect.left - 10) / Math.max(1, rect.width - 20), p)));
   e.ondblclick = () => set(k, p.def);
@@ -865,7 +900,7 @@ function pad(xk, yk) {
   const px = P[xk], py = P[yk], el = $('div', 'pad'), body = $('div', 'pad-body'), field = $('div', 'pad-field'), y = $('div', 'axis y'), x = $('div', 'axis x'),
     vals = $('div', 'pad-values'), xo = $('output'), yo = $('output'), target = $('i', 'handle'), actual = $('i', 'actual'), xh = $('i', 'handle'), yh = $('i', 'handle');
   field.append(actual, target); x.append(xh); y.append(yh); body.append(field, y, x); vals.append(xo, yo);
-  el.append($('div', 'pad-title', `${xk} · ${yk}`), body, vals);
+  el.append($('div', 'pad-title', `${LABEL[xk] ?? xk} · ${LABEL[yk] ?? yk}`), body, vals);
   for (const [area, axis] of [[field, null], [x, 0], [y, 1]]) {
     dragOn(area, () => [px.v, py.v], (ev, rect, st, [dx, dy]) => {
       const travel = Math.max(1, field.clientWidth - 16);
@@ -885,7 +920,7 @@ function pad(xk, yk) {
 }
 const row = (...c) => { const r = $('div', 'row'); r.append(...c); return r; };
 const panel = document.getElementById('panel');
-panel.append(row(pad('radius', 'width'), pad('tilt', 'height')), rail('mass'), row(pad('motes', 'mote'), pad('exposure', 'peak')), rail('fall'), rail('sun'), rail('sunlight'), rail('caustic'), rail('guide'), row(pad('fog', 'anisotropy'), pad('ambient', 'dispersion')), rail('rayleigh'), rail('step'), rail('jitter'));
+panel.append(row(pad('radius', 'width'), pad('tilt', 'height')), rail('mass'), rail('caustic'), rail('sun'), rail('exposure'), row(pad('fog', 'anisotropy'), pad('ambient', 'dispersion')), rail('rayleigh'), row(pad('motes', 'fall'), pad('step', 'jitter')));
 
 addEventListener('keydown', e => {
   if (e.key === 'h') panel.classList.toggle('hidden');
@@ -918,7 +953,7 @@ canvas.addEventListener('pointermove', e => {
 });
 const lift = e => { pts.delete(e.pointerId); pinch = null; if (!pts.size) { cam.grab = null; save(); } };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
-canvas.addEventListener('dblclick', () => { Object.assign(cam, { yaw: 0.35, pitch: 0.06, dist: 3.6, ty: 1.4, vy: 0, vp: 0, go: null }); dirty = true; save(); });
+canvas.addEventListener('dblclick', () => { Object.assign(cam, { ...CAM0, vy: 0, vp: 0, go: null }); dirty = true; save(); });
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   if (e.shiftKey) cam.ty = clamp(cam.ty + (e.deltaY || e.deltaX) * 0.002, 0.2, 3);
@@ -974,7 +1009,9 @@ const query = new URLSearchParams(location.search);
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) && query.get('media') !== 'remote';   // ?media=remote tests the hosted files
 const BASE = local ? 'assets/' : 'https://media.freq.workers.dev/aureole/v1/';
 const phone = matchMedia('(pointer: coarse)').matches;
-const want = { '16k': 0, '8k': 1, '4k': 2 }[query.get('env')] ?? (phone ? 2 : local ? 0 : 1);
+let want = { '16k': 0, '8k': 1, '4k': 2 }[query.get('env')];
+try { want ??= { 0: 0, 1: 1, 2: 2 }[localStorage.getItem('aureoleRes')]; } catch {}
+want ??= phone ? 2 : local ? 0 : 1;
 // skies: each is a folder holding env.json and parts/; ev is an exposure offset in stops applied on top of the slider
 const ENVS = [
   { id: 'evening_meadow', name: 'Evening Meadow', dir: '', ev: 0 },
@@ -985,7 +1022,7 @@ const ENVS = [
 ];
 let envId = query.get('sky') ?? shared?.sky;
 try { envId ??= localStorage.getItem('aureoleSky'); } catch {}
-let env = ENVS.find(e => e.id === envId) ?? ENVS[0];
+let env = ENVS.find(e => e.id === envId) ?? ENVS.find(e => e.id === 'goegap');   // Goegap is the opening sky
 skyId = () => env.id;
 const device = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: Math.min(16384, adapter.limits.maxTextureDimension2D), maxBufferSize: Math.min(2 ** 31, adapter.limits.maxBufferSize) } });
 const ctx = canvas.getContext('webgpu');
@@ -1078,7 +1115,7 @@ const pipeline = device.createRenderPipeline({
 const NU = 120;
 const ubuf = device.createBuffer({ size: NU * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 const samplers = [device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 16, addressModeU: 'repeat' })];
-const groundTex = device.createTexture({ size: [GN, GN], format: 'rg16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+const groundTex = device.createTexture({ size: [GN, GN], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
 const devTex = device.createTexture({ size: [CN, CN, CD], dimension: '3d', format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
 const softTex = device.createTexture({ size: [SN, SN, LD], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
 const softView = softTex.createView();
@@ -1105,12 +1142,12 @@ depthBtn.onclick = async () => {
   if (!depthOn || depthTex.has) return;
   const e = env, tex = await depthTexture(e);
   if (e !== env || depthTex.has) { tex.destroy(); return; }
-  const old = depthTex; depthTex = tex; bind = makeBind(); dirty = true;
+  const old = depthTex; depthTex = tex; bind = makeBind(); bindM = makeBind(ubufM); dirty = true;
   await device.queue.onSubmittedWorkDone(); old.destroy();
 };
 skies.append(depthBtn); depthLabel();
-const makeBind = () => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
-  { binding: 0, resource: { buffer: ubuf } },
+const makeBind = (buf = ubuf) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+  { binding: 0, resource: { buffer: buf } },
   { binding: 1, resource: sdfView },
   { binding: 2, resource: samplers[0] },
   { binding: 3, resource: envTex.createView() },
@@ -1124,6 +1161,29 @@ const makeBind = () => device.createBindGroup({ layout: pipeline.getBindGroupLay
   { binding: 11, resource: depthSampler },
 ] });
 let bind = makeBind();
+// Auto exposure: every few frames the scene is also drawn 64 x 36, linear, and read back. If the brightest 2% of that
+// would pass the display's peak, exposure is eased down just far enough to hold them; it never brightens the picture.
+const MW = 64, MH = 36;
+const meterTex = device.createTexture({ size: [MW, MH], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+const meterView = meterTex.createView();
+const meterBuf = device.createBuffer({ size: MW * MH * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+const ubufM = device.createBuffer({ size: NU * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+let bindM = makeBind(ubufM), meterBusy = false, meterTick = 0, autoTarget = 0;
+const sAuto = new Spring(0);
+const half = h => { const e = (h >> 10) & 31, m = h & 1023; return e === 0 ? m * 2 ** -24 : e === 31 ? Infinity : (1 + m / 1024) * 2 ** (e - 15); };
+let autoOn = false;                              // off unless switched on
+try { autoOn = localStorage.getItem('aureoleAuto') === '1'; } catch {}
+const autoBtn = $('span', '', 'Auto');
+autoBtn.title = 'auto exposure: holds back clipping';
+const autoLabel = () => autoBtn.classList.toggle('on', autoOn);
+autoBtn.onclick = () => { autoOn = !autoOn; if (!autoOn) autoTarget = 0; autoLabel(); dirty = true; try { localStorage.setItem('aureoleAuto', autoOn ? '1' : '0'); } catch {} };
+skies.append(autoBtn); autoLabel();
+// sky resolution: click to step through 16k, 8k, 4k (the same file with its largest levels left out)
+const resBtn = $('span', 'on', '');
+const resLabel = () => { resBtn.textContent = ['16k', '8k', '4k'][want]; };
+resBtn.title = 'sky resolution';
+resBtn.onclick = () => { want = (want + 1) % 3; resLabel(); try { localStorage.setItem('aureoleRes', String(want)); } catch {} setSky(env, true); };
+skies.append(resBtn); resLabel();
 
 const rayBuf = device.createBuffer({ size: LN * LN * 48, usage: GPUBufferUsage.STORAGE });
 const modC = device.createShaderModule({ code: lightC }), modR = device.createShaderModule({ code: lightR });
@@ -1142,7 +1202,7 @@ const splatPipe = device.createRenderPipeline({
 const groundPipe = device.createRenderPipeline({
   layout: 'auto',
   vertex: { module: modR, entryPoint: 'gvs' },
-  fragment: { module: modR, entryPoint: 'gfs', targets: [{ format: 'rg16float', blend: { color: add, alpha: add } }] },
+  fragment: { module: modR, entryPoint: 'gfs', targets: [{ format: 'rgba16float', blend: { color: add, alpha: add } }] },
 });
 const softPipe = device.createRenderPipeline({
   layout: 'auto',
@@ -1202,8 +1262,8 @@ const setSH = () => envMeta.sh.forEach((c, i) => U.set([c[0], c[1], c[2], 0], 52
 setSH();
 // switch sky: the current one keeps rendering until the new one has loaded
 let skyLoad = 0;
-async function setSky(e) {
-  if (e === env && !skyLoad) return;
+async function setSky(e, force) {
+  if (e === env && !skyLoad && !force) return;
   const token = ++skyLoad;
   try {
     const next = await envInfo(e);
@@ -1211,7 +1271,7 @@ async function setSky(e) {
     const tex = await envTexture(next), dtex = await depthTexture(e);
     if (token !== skyLoad) { tex.destroy(); dtex.destroy(); return; }
     const old = envTex, oldDepth = depthTex;
-    envTex = tex; depthTex = dtex; envMeta = next.meta; env = e; bind = makeBind(); setSH();
+    envTex = tex; depthTex = dtex; envMeta = next.meta; env = e; bind = makeBind(); bindM = makeBind(ubufM); setSH();
     lightKey = ''; dirty = true; label(); depthLabel();
     try { localStorage.setItem('aureoleSky', e.id); } catch {}
     await device.queue.onSubmittedWorkDone(); old.destroy(); oldDepth.destroy();
@@ -1253,7 +1313,11 @@ function drawBank() {
   add.onclick = () => { bank.push(snapshot()); curPreset = BUILTIN.length + bank.length - 1; storeBank(); drawBank(); dirty = true; };
   link.onclick = () => { const url = location.origin + location.pathname + location.search + '#s=' + encState(snapshot()); history.replaceState(null, '', url); copy(link, url, 'link'); };
   all.onclick = () => copy(all, JSON.stringify(bank), 'bank');
-  bankEl.append(add, link, all);
+  // reset: every control and the camera back to what a first-time visitor sees, travelling on the springs
+  const reset = $('span', '', 'reset');
+  reset.title = 'back to the defaults';
+  reset.onclick = () => { applyState({ v: Object.fromEntries(Object.keys(P).map(k => [k, P[k].def])), cam: [CAM0.yaw, CAM0.pitch, CAM0.dist, CAM0.ty] }, false); curPreset = -1; };
+  bankEl.append(add, link, all, reset);
 }
 drawBank(); skies.after(bankEl);
 updates.push(() => { let i = 0; for (const b of bankEl.querySelectorAll('.slot')) b.classList.toggle('on', i++ === curPreset); });
@@ -1279,6 +1343,7 @@ function frame(now) {
   if (!canvas.width || !canvas.height) { resize(); dirty = true; return; }
   let moving = tickCamera(dt);
   for (const k in P) moving = P[k].s.step(P[k].v, dt, rate) || moving;
+  moving = sAuto.step(autoTarget, dt, 4) || moving;
   const falling = cur('motes') > 0 && cur('fall') > 0 && !document.hidden;
   if (falling) yOff = (yOff + cur('fall') * dt) % (0.2 * 4096);
   if (!dirty && !moving && !falling) return;
@@ -1300,7 +1365,7 @@ function frame(now) {
   U.set([0, cur('height'), 0, cur('mass')], 16);
   U.set([0, Math.cos(tl), Math.sin(tl), cur('radius')], 20);
   U.set([cur('width'), 0.18, 0.04, 640], 24);
-  U.set([ec * sd[0] - es * sd[2], sd[1], es * sd[0] + ec * sd[2], Math.pow(2, cur('exposure') + env.ev)], 28);
+  U.set([ec * sd[0] - es * sd[2], sd[1], es * sd[0] + ec * sd[2], Math.pow(2, cur('exposure') + env.ev + sAuto.value)], 28);
   U.set([canvas.width, canvas.height, debug, cur('peak')], 32);
   const gain = cur('sunlight');
   U.set([...envMeta.sunE.map(v => v * gain), ec], 36);
@@ -1312,13 +1377,17 @@ function frame(now) {
   // the slices run from just upstream of the ring to where the beam has gone into the ground, so none are spent elsewhere
   const wS = clamp(Math.min(-(cur('height') - 1) * sun[1] - cur('radius') - 0.5, -0.3), 0.2 - LBACK, 0);
   const wE = clamp(sun[1] > 0.05 ? (1 + 0.5 * LUV * Math.abs(ev[1])) / sun[1] + 0.1 : LW, wS + 1.5, LW - LBACK);
+  // the sheet starts far enough toward the sun that the line where its first rays land is off the ground map (9 m out)
+  const RUN = clamp(9 * Math.hypot(sun[0], sun[2]) - sun[1], LBACK, 12);
   const org = [0, 1, 2].map(i => [0, 1.0, 0][i] - 0.5 * LUV * (eu[i] + ev[i]) + wS * ew[i]);
-  U.set([...org, cur('fog')], 88); U.set([...eu, LUV], 92); U.set([...ev, wE - wS], 96); U.set([...ew, LBACK + wS], 100);
+  U.set([...org, cur('fog')], 88); U.set([...eu, LUV], 92); U.set([...ev, wE - wS], 96); U.set([...ew, RUN + wS], 100);
   U.set([cur('anisotropy'), cur('ambient'), cur('dispersion'), cur('rayleigh'), cur('step'), cur('jitter'), gain, cur('caustic')], 104);
   // ray sheet: centred on the ring, reaching further the heavier the ring, with the spacing at its centre held near 9 mm
   const SX = clamp(2.24 + 50 * cur('mass'), 2.24, 12);
+  // spacing at the sheet's centre: about 9 mm, finer for a small ring so some twenty rays still cross its radius
+  const pitch = clamp(cur('radius') / 20, 0.002, 4.48 / LN);
   let k0 = 1e-3, k1 = 8;
-  for (let i = 0; i < 40; i++) { const k = 0.5 * (k0 + k1); if (2 * k * SX / Math.sinh(k) > 4.48) k0 = k; else k1 = k; }
+  for (let i = 0; i < 40; i++) { const k = 0.5 * (k0 + k1); if (2 * k * SX / Math.sinh(k) > pitch * LN) k0 = k; else k1 = k; }
   U.set([(cur('height') - 1) * ev[1], SX, k1, (2 * k1 * SX / Math.sinh(k1)) ** 2], 112);
   U.set([depthOn && depthTex.has ? 1 : 0, 0, 0, 0], 116);
   device.queue.writeBuffer(ubuf, 0, U);
@@ -1327,9 +1396,30 @@ function frame(now) {
   if (key !== lightKey) { lightKey = key; traceSun(enc); }
   const pass = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
   pass.setPipeline(pipeline); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+  const meter = autoOn && !debug && !meterBusy && (meterTick++ % 4 === 0);
+  if (meter) {
+    const UM = U.slice(); UM[32] = MW; UM[33] = MH; UM[34] = 5;
+    device.queue.writeBuffer(ubufM, 0, UM);
+    const mp = enc.beginRenderPass({ colorAttachments: [{ view: meterView, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    mp.setPipeline(pipeline); mp.setBindGroup(0, bindM); mp.draw(3); mp.end();
+    enc.copyTextureToBuffer({ texture: meterTex }, { buffer: meterBuf, bytesPerRow: MW * 8 }, [MW, MH]);
+  }
   device.queue.submit([enc.finish()]);
+  if (meter) {
+    meterBusy = true;
+    const gain = Math.pow(2, cur('exposure') + env.ev), peak = cur('peak');
+    meterBuf.mapAsync(GPUMapMode.READ).then(() => {
+      const u = new Uint16Array(meterBuf.getMappedRange()), v = new Float32Array(MW * MH);
+      for (let i = 0; i < v.length; i++) v[i] = Math.min(6e4, Math.max(half(u[i * 4]), half(u[i * 4 + 1]), half(u[i * 4 + 2])));
+      meterBuf.unmap(); meterBusy = false;
+      v.sort();
+      const top = v[Math.floor(v.length * 0.98)] * gain;
+      const next = autoOn && top > 0 ? Math.min(0, Math.log2(0.9 * peak / top)) : 0;
+      if (Math.abs(next - autoTarget) > 0.03) { autoTarget = next; dirty = true; }
+    }).catch(() => { meterBusy = false; });
+  }
 }
-window.aureole = { hold, resize, P, cam, set, frame, snapshot, recall, bank: () => bank, setSky: id => setSky(ENVS.find(e => e.id === id)), sky: () => env.id, ENVS, setDebug: d => { debug = d; dirty = true; }, redraw: () => { dirty = true; }, frames: () => frames, device };
+window.aureole = { auto: () => ({ on: autoOn, target: autoTarget, value: sAuto.value }), groundTex, sunDir: () => [U[28], U[29], U[30]], hold, resize, P, cam, set, frame, snapshot, recall, bank: () => bank, setSky: id => setSky(ENVS.find(e => e.id === id)), sky: () => env.id, ENVS, setDebug: d => { debug = d; dirty = true; }, redraw: () => { dirty = true; }, frames: () => frames, device };
 requestAnimationFrame(loop);
 </script>
 </body>
