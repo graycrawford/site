@@ -1075,7 +1075,7 @@ const sdfView = sdfTex.createView(), lightTexView = lightTex.createView(), groun
 const depthSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat' });
 async function depthTexture(e) {
   let size = [1, 1], bytes = new Uint8Array(2);
-  if (e.depth) {
+  if (e.depth && depthOn) {   // fetched only once depth is switched on
     const r = await fetch(BASE + e.dir + 'depth.f16').catch(() => null);
     if (r?.ok) { size = e.depth; bytes = new Uint8Array(await r.arrayBuffer()); }
   }
@@ -1084,11 +1084,18 @@ async function depthTexture(e) {
   tex.has = size[0] > 1;
   return tex;
 }
+let depthOn = query.get('depth') === '1';
 let depthTex = await depthTexture(env);
-let depthOn = (query.get('depth') ?? '1') !== '0';
 const depthBtn = $('span', '', 'Depth');
-const depthLabel = () => { depthBtn.style.display = depthTex.has ? '' : 'none'; depthBtn.classList.toggle('on', depthOn); };
-depthBtn.onclick = () => { depthOn = !depthOn; depthLabel(); dirty = true; };
+const depthLabel = () => { depthBtn.style.display = env.depth ? '' : 'none'; depthBtn.classList.toggle('on', depthOn); };
+depthBtn.onclick = async () => {
+  depthOn = !depthOn; depthLabel(); dirty = true;
+  if (!depthOn || depthTex.has) return;
+  const e = env, tex = await depthTexture(e);
+  if (e !== env || depthTex.has) { tex.destroy(); return; }
+  const old = depthTex; depthTex = tex; bind = makeBind(); dirty = true;
+  await device.queue.onSubmittedWorkDone(); old.destroy();
+};
 skies.append(depthBtn); depthLabel();
 const makeBind = () => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
   { binding: 0, resource: { buffer: ubuf } },
