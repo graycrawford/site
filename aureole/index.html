@@ -216,7 +216,9 @@ fn groundTap(g: vec2f) -> f32 {
   let uv = vec2f(0.5 + 0.5 * g.x / GEXT, 0.5 - 0.5 * g.y / GEXT);
   let e = min(uv, 1.0 - uv);
   let t = textureSampleLevel(groundTex, lightSamp, uv, 0.0).rg;
-  return mix(max(u.sun.y, 0.0), t.r, clamp(t.g, 0.0, 1.0) * smoothstep(0.0, 0.02, min(e.x, e.y)));
+  // r is already weighted by how much the sheet covers this spot (g); plain sunlight takes the remainder
+  let plain = max(u.sun.y, 0.0);
+  return mix(plain, t.r + plain * clamp(1.0 - t.g, 0.0, 1.0), smoothstep(0.0, 0.02, min(e.x, e.y)));
 }
 fn groundSun(g: vec3f) -> f32 {
   if (u.ring.w <= 0.0 || u.sun.y < 0.02) { return max(u.sun.y, 0.0); }
@@ -234,6 +236,14 @@ fn sdBody(p: vec3f) -> f32 {
   let db = length(max(bb, vec3f(0.0))) + min(max(bb.x, max(bb.y, bb.z)), 0.0);
   if (db > 0.0) { return db + 0.02; }
   return textureSampleLevel(sdfTex, sdfSamp, (p - u.bmin.xyz) / u.bsize.xyz, 0.0).r;
+}
+
+// the same distance for shadow softness: outside the grid it continues from the value at the nearest grid point,
+// with no step at the box, so rays skimming the box leave no outline on the ground
+fn sdShade(p: vec3f) -> f32 {
+  let c = u.bmin.xyz + 0.5 * u.bsize.xyz; let hf = 0.5 * u.bsize.xyz;
+  let q = clamp(p, c - hf, c + hf);
+  return length(p - q) + textureSampleLevel(sdfTex, sdfSamp, (q - u.bmin.xyz) / u.bsize.xyz, 0.0).r;
 }
 
 fn normalAt(p: vec3f) -> vec3f {
@@ -309,7 +319,7 @@ fn shadow(p: vec3f, l: vec3f) -> f32 {
   var x = p; var T = l; var t = 0.012; var s = 1.0; var fin = false;
   let lens = u.ring.w > 0.0;
   for (var i = 0; i < 110; i++) {
-    let d = sdBody(x);
+    let d = sdShade(x);
     s = min(s, 60.0 * d / t);                    // penumbra about 1 degree wide, near the sun's own half degree
     if (d < 0.0004) { s = 0.0; fin = true; break; }   // touched the figure: fully shaded, whatever the ratio above said
     if (t > 6.0) { fin = true; break; }
@@ -675,7 +685,9 @@ struct GV { @builtin(position) pos: vec4f, @location(0) uv0: vec2f, @location(1)
   // sheet area per ground area: (rays per pixel) * (area one ray carries) / (area of a pixel); exactly conserves the light
   let c = v.uv0 / f32(LN) - 0.5;
   let dens = abs(ax.x * ay.y - ax.y * ay.x) * u.lsh.w * cosh(2.0 * u.lsh.z * c.x) * cosh(2.0 * u.lsh.z * c.y) * ${1 / LN ** 2 / (2 * GEXT / GN) ** 2};
-  return vec4f(dens, 1.0, 0.0, 0.0);
+  // the sheet's say fades out over its outer rim, so it hands over to plain sunlight without an edge
+  let w = smoothstep(0.5, 0.4, max(abs(c.x), abs(c.y)));
+  return vec4f(dens * w, w, 0.0, 0.0);
 }
 @group(0) @binding(6) var fineTex: texture_3d<f32>;
 @group(0) @binding(7) var fineSamp: sampler;
