@@ -98,6 +98,7 @@ struct U {
   fogp: vec4f,      // anisotropy, ambient gain, dispersion exponent, rayleigh mix
   fogq: vec4f,      // step length, jitter amount, sunlight gain, caustic reveal
   lsh: vec4f,       // ray sheet: centre offset along v, half extent, stretch k, (2 k X / sinh k)^2
+  dep: vec4f,       // 1 when the environment has a distance map and it is switched on
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var sdfTex: texture_3d<f32>;
@@ -243,6 +244,7 @@ fn normalAt(p: vec3f) -> vec3f {
 // ---- light -----------------------------------------------------------------
 
 fn toEnv(d: vec3f) -> vec3f { let c = u.sunE.w; let s = u.part.w; return vec3f(c * d.x + s * d.z, d.y, -s * d.x + c * d.z); }
+fn fromEnv(d: vec3f) -> vec3f { let c = u.sunE.w; let s = u.part.w; return vec3f(c * d.x - s * d.z, d.y, s * d.x + c * d.z); }
 
 fn envGrad(d: vec3f, dd: vec3f) -> vec2f {
   let r2 = max(d.x * d.x + d.z * d.z, 1e-8);
@@ -254,6 +256,44 @@ fn env(d: vec3f, d1: vec3f, d2: vec3f) -> vec3f {
   let e = toEnv(d);
   let uv = vec2f(atan2(e.z, e.x) / TAU + 0.5, acos(clamp(e.y, -1.0, 1.0)) / PI);
   return textureSampleGrad(envTex, envSamp, uv, envGrad(e, toEnv(d1 - d)), envGrad(e, toEnv(d2 - d))).rgb * u.camUp.w;
+}
+
+// the photographed surface around the capture point: (inverse distance along p's direction from it, p's distance from it).
+// Out to 4 m the surface is the plane y = 0, where the shadow and caustic maps live; the estimated distance map takes over by 8 m.
+@group(0) @binding(10) var depTex: texture_2d<f32>;
+@group(0) @binding(11) var depSamp: sampler;
+fn surf(p: vec3f) -> vec2f {
+  let r = p - vec3f(0.0, u.bsize.w, 0.0);
+  let l = max(length(r), 1e-6);
+  let e = toEnv(r / l);
+  let uv = vec2f(atan2(e.z, e.x) / TAU + 0.5, acos(clamp(e.y, -1.0, 1.0)) / PI);
+  let ip = max(-e.y, 0.0) / u.bsize.w;
+  let w = smoothstep(4.0, 8.0, sqrt(max(1.0 - e.y * e.y, 0.0)) / max(ip, 1e-6));
+  return vec2f(mix(ip, textureSampleLevel(depTex, depSamp, uv, 0.0).r, w), l);
+}
+
+// A distance map is one surface per direction, so where a rock stands in front of something farther it has a wall
+// running radially from the rock's edge back to what is behind it. A ray from a displaced eye that lands on that
+// wall is looking at ground the photograph never saw. Returns the direction to borrow colour from instead: just
+// past the edge on the far side, so the gap fills with the background next to the rock rather than a smear of both.
+fn behindEdge(p: vec3f, d: vec3f) -> vec3f {
+  let size = vec2f(textureDimensions(depTex));
+  let e = toEnv(d);
+  let tc = vec2f(atan2(e.z, e.x) / TAU + 0.5, acos(clamp(e.y, -1.0, 1.0)) / PI) * size - 0.5;
+  let b = floor(tc);
+  let g = textureGather(0, depTex, depSamp, (b + 1.0) / size);     // (0,1) (1,1) (1,0) (0,0)
+  let near = max(max(g.x, g.y), max(g.z, g.w)); let far = min(min(g.x, g.y), min(g.z, g.w));
+  if (far > 0.8 * near || length(p - vec3f(0.0, u.bsize.w, 0.0)) * near < 1.1) { return d; }   // no jump here, or on the rock's own face
+  var o = array<vec2f, 4>(vec2f(0.0, 1.0), vec2f(1.0, 1.0), vec2f(1.0, 0.0), vec2f(0.0, 0.0));
+  var cn = vec2f(0.0); var cf = vec2f(0.0); var wn = 0.0; var wf = 0.0;
+  for (var i = 0; i < 4; i++) {
+    if (g[i] > 0.9 * near) { cn += o[i]; wn += 1.0; }
+    if (g[i] < far + 0.1 * (near - far)) { cf += o[i]; wf += 1.0; }
+  }
+  cn /= wn; cf /= wf;
+  let uv = (b + cf + 2.0 * (cf - cn) + 0.5) / size;               // two texels beyond the edge, clear of mixed pixels
+  let ph = (uv.x - 0.5) * TAU; let th = clamp(uv.y, 0.0, 1.0) * PI;
+  return fromEnv(vec3f(cos(ph) * sin(th), cos(th), sin(ph) * sin(th)));
 }
 
 fn irrBands(nw: vec3f, k1: f32, k2: f32) -> vec3f {
@@ -432,6 +472,8 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
   let lens = u.ring.w > 0.0;
   let air = u.part.x > 0.0 || u.lorg.w > 0.0 || u.fogq.w > 0.0;
   let n = i32(u.p.w);
+  let dm = u.dep.x > 0.5;
+  var xp = x; var x1p = x; var x2p = x;
   var t = 0.0; var gm = 0.0; var glow = 0.0; var kind = 0; var steps = 0.0;
   // fog constants for this pixel. dispersion: scattering strength rises toward blue, as (535 nm / wavelength)^exponent.
   // sky light in the fog: forward-weighted mix of the environment along the view ray and the all-round mean.
@@ -445,6 +487,17 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
     let ds = sdBody(x);
     if (ds < 0.0004 * (1.0 + 0.5 * t)) { kind = 1; break; }
     var h = min(ds, 60.0);
+    if (dm) {                 // past the photographed surface: bisect back along the last step
+      let s = surf(x);
+      let gap = 1.0 / max(s.x, 2e-4) - s.y;
+      if (gap <= 0.0) {
+        var a = 0.0; var b = 1.0;
+        for (var k = 0; k < 8; k++) { let m = 0.5 * (a + b); let q = surf(mix(xp, x, m)); if (q.x * q.y > 1.0) { b = m; } else { a = m; } }
+        x = mix(xp, x, b); x1 = mix(x1p, x1, b); x2 = mix(x2p, x2, b); kind = 3; break;
+      }
+      h = min(ds, max(0.5 * gap, 0.01));
+      xp = x; x1p = x1; x2p = x2;
+    }
     if (lens) {
       h = min(h, u.p.y * ringDist(x));
       h = min(h, u.p.z / (2.0 * gm + 1e-5));
@@ -455,7 +508,7 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
     let xm = x + 0.5 * h * T;
     let xm1 = x1 + 0.5 * h * T1;
     let xm2 = x2 + 0.5 * h * T2;
-    if (xm.y < 0.0) {
+    if (!dm && xm.y < 0.0) {
       let l = 0.5 * h * x.y / (x.y - xm.y);
       media(x, To, l, x1, T1o, x2, T2o, jit, &acc);
       x += To * l; x1 += T1o * l; x2 += T2o * l; t += l; kind = 3; break;
@@ -470,7 +523,7 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
     }
     media(x, To, 0.5 * h, x1, T1o, x2, T2o, jit, &acc);
     let xn = xm + 0.5 * h * T;
-    if (xn.y < 0.0) {
+    if (!dm && xn.y < 0.0) {
       let l = 0.5 * h * xm.y / (xm.y - xn.y);
       media(xm, T, l, xm1, T1, xm2, T2, jit, &acc);
       x = xm + T * l; x1 = xm1 + T1 * l; x2 = xm2 + T2 * l; t += 0.5 * h + l; kind = 3; break;
@@ -479,7 +532,7 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
     x = xn; t += h;
     x1 = xm1 + 0.5 * h * T1;
     x2 = xm2 + 0.5 * h * T2;
-    if (t > 200.0 || (x.y > 14.0 && T.y > 0.0)) { break; }
+    if (!dm && (t > 200.0 || (x.y > 14.0 && T.y > 0.0))) { break; }
   }
   let pcol = acc.col; let ptr = acc.tr;
 
@@ -495,10 +548,16 @@ fn media(o: vec3f, d: vec3f, len: f32, o1: vec3f, d1: vec3f, o2: vec3f, d2: vec3
     // ground: the environment re-projected from its capture point onto y = 0, then shadowed
     let c = vec3f(0.0, u.bsize.w, 0.0);
     let g0 = vec3f(x.x, 0.0, x.z);
-    let g1 = x1 + T1 * (-x1.y / min(T1.y, -1e-4));
-    let g2 = x2 + T2 * (-x2.y / min(T2.y, -1e-4));
-    let d0 = normalize(g0 - c);
-    let base = env(d0, normalize(g1 - c), normalize(g2 - c));
+    var g1 = x1 + T1 * (-x1.y / min(T1.y, -1e-4));
+    var g2 = x2 + T2 * (-x2.y / min(T2.y, -1e-4));
+    var d0 = normalize(g0 - c);
+    var dA = normalize(g1 - c); var dB = normalize(g2 - c);
+    if (dm) {
+      d0 = normalize(x - c); dA = normalize(x1 - c); dB = normalize(x2 - c);
+      let db = behindEdge(x, d0);
+      dA += db - d0; dB += db - d0; d0 = db;
+    }
+    let base = env(d0, dA, dB);
     let up = vec3f(0.0, 1.0, 0.0);
     let ea = irradiance(up);
     let es = u.sunE.rgb / u.fogq.z * max(u.sun.y, 0.0);        // the sun as photographed, before the sunlight gain
@@ -909,7 +968,7 @@ const ENVS = [
   { id: 'evening_meadow', name: 'Evening Meadow', dir: '', ev: 0 },
   { id: 'noon_grass', name: 'Noon Grass', dir: 'envs/noon_grass/', ev: 0 },
   { id: 'je_gray_02', name: 'J&E Gray', dir: 'envs/je_gray_02/', ev: 0.6 },
-  { id: 'goegap', name: 'Goegap', dir: 'envs/goegap/', ev: -0.4 },
+  { id: 'goegap', name: 'Goegap', dir: 'envs/goegap/', ev: -0.4, depth: [4096, 2048] },   // depth.f16: inverse distance from the capture point, sky 0
   { id: 'kloppenheim_02', name: 'Kloppenheim Night', dir: 'envs/kloppenheim_02/', ev: 0 },
 ];
 let envId = query.get('sky') ?? shared?.sky;
@@ -1004,7 +1063,7 @@ const pipeline = device.createRenderPipeline({
   vertex: { module, entryPoint: 'vs' },
   fragment: { module, entryPoint: 'fs', targets: [{ format }] },
 });
-const NU = 116;
+const NU = 120;
 const ubuf = device.createBuffer({ size: NU * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 const samplers = [device.createSampler({ magFilter: 'linear', minFilter: 'linear' }), device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 16, addressModeU: 'repeat' })];
 const groundTex = device.createTexture({ size: [GN, GN], format: 'rg16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
@@ -1012,6 +1071,25 @@ const devTex = device.createTexture({ size: [CN, CN, CD], dimension: '3d', forma
 const softTex = device.createTexture({ size: [SN, SN, LD], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
 const softView = softTex.createView();
 const sdfView = sdfTex.createView(), lightTexView = lightTex.createView(), groundView = groundTex.createView(), devView = devTex.createView();
+// optional distance map of the sky's surroundings (r16float equirect); a 1 px blank stands in when there is none
+const depthSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat' });
+async function depthTexture(e) {
+  let size = [1, 1], bytes = new Uint8Array(2);
+  if (e.depth) {
+    const r = await fetch(BASE + e.dir + 'depth.f16').catch(() => null);
+    if (r?.ok) { size = e.depth; bytes = new Uint8Array(await r.arrayBuffer()); }
+  }
+  const tex = device.createTexture({ size, format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  device.queue.writeTexture({ texture: tex }, bytes, { bytesPerRow: size[0] * 2 }, size);
+  tex.has = size[0] > 1;
+  return tex;
+}
+let depthTex = await depthTexture(env);
+let depthOn = (query.get('depth') ?? '1') !== '0';
+const depthBtn = $('span', '', 'Depth');
+const depthLabel = () => { depthBtn.style.display = depthTex.has ? '' : 'none'; depthBtn.classList.toggle('on', depthOn); };
+depthBtn.onclick = () => { depthOn = !depthOn; depthLabel(); dirty = true; };
+skies.append(depthBtn); depthLabel();
 const makeBind = () => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
   { binding: 0, resource: { buffer: ubuf } },
   { binding: 1, resource: sdfView },
@@ -1023,6 +1101,8 @@ const makeBind = () => device.createBindGroup({ layout: pipeline.getBindGroupLay
   { binding: 7, resource: groundView },
   { binding: 8, resource: devView },
   { binding: 9, resource: softView },
+  { binding: 10, resource: depthTex.createView() },
+  { binding: 11, resource: depthSampler },
 ] });
 let bind = makeBind();
 
@@ -1109,13 +1189,13 @@ async function setSky(e) {
   try {
     const next = await envInfo(e);
     got = 0; total = next.end - next.start;
-    const tex = await envTexture(next);
-    if (token !== skyLoad) { tex.destroy(); return; }
-    const old = envTex;
-    envTex = tex; envMeta = next.meta; env = e; bind = makeBind(); setSH();
-    lightKey = ''; dirty = true; label();
+    const tex = await envTexture(next), dtex = await depthTexture(e);
+    if (token !== skyLoad) { tex.destroy(); dtex.destroy(); return; }
+    const old = envTex, oldDepth = depthTex;
+    envTex = tex; depthTex = dtex; envMeta = next.meta; env = e; bind = makeBind(); setSH();
+    lightKey = ''; dirty = true; label(); depthLabel();
     try { localStorage.setItem('aureoleSky', e.id); } catch {}
-    await device.queue.onSubmittedWorkDone(); old.destroy();
+    await device.queue.onSubmittedWorkDone(); old.destroy(); oldDepth.destroy();
   } catch (x) { err.textContent = String(x.message || x).slice(0, 200); }
   if (token === skyLoad) { skyLoad = 0; bar.style.transform = 'scaleX(0)'; }
 }
@@ -1221,6 +1301,7 @@ function frame(now) {
   let k0 = 1e-3, k1 = 8;
   for (let i = 0; i < 40; i++) { const k = 0.5 * (k0 + k1); if (2 * k * SX / Math.sinh(k) > 4.48) k0 = k; else k1 = k; }
   U.set([(cur('height') - 1) * ev[1], SX, k1, (2 * k1 * SX / Math.sinh(k1)) ** 2], 112);
+  U.set([depthOn && depthTex.has ? 1 : 0, 0, 0, 0], 116);
   device.queue.writeBuffer(ubuf, 0, U);
   const enc = device.createCommandEncoder();
   const key = ['mass', 'radius', 'width', 'height', 'tilt', 'sun'].map(cur).join();
