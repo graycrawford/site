@@ -311,7 +311,8 @@ fn shadow(p: vec3f, l: vec3f) -> f32 {
   for (var i = 0; i < 110; i++) {
     let d = sdBody(x);
     s = min(s, 60.0 * d / t);                    // penumbra about 1 degree wide, near the sun's own half degree
-    if (d < 0.0004 || t > 6.0) { fin = true; break; }
+    if (d < 0.0004) { s = 0.0; fin = true; break; }   // touched the figure: fully shaded, whatever the ratio above said
+    if (t > 6.0) { fin = true; break; }
     var h = clamp(0.6 * d, 0.003, 1.0);          // short of the full distance, so the nearest miss is sampled finely and the penumbra doesn't band
     if (lens) { h = min(h, u.p.y * ringDist(x)); }
     let xm = x + 0.5 * h * T;
@@ -321,7 +322,6 @@ fn shadow(p: vec3f, l: vec3f) -> f32 {
   if (!fin) { s = 0.0; }                       // still creeping along the figure after all those steps: in its shade
   return clamp(s, 0.0, 1.0);
 }
-
 fn ao(p: vec3f, n: vec3f) -> f32 {
   var o = 0.0; var w = 1.0;
   for (var i = 1; i <= 5; i++) {
