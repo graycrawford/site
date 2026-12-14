@@ -130,6 +130,7 @@ export class Renderer {
       minFilter: "linear",
       mipmapFilter: "linear",
     });
+    this.views = new WeakMap();
     this.error = null;
     device.addEventListener("uncapturederror", (e) => {
       this.error = e.error.message;
@@ -176,7 +177,7 @@ export class Renderer {
     });
   }
   async init() {
-    let source = await (await fetch("./shaders/orbital.wgsl")).text();
+    let source = await (await fetch("./shaders/orbital.wgsl?v=cd9d6a242bcc")).text();
     if (this.device.features.has("float32-filterable")) {
       source =
         source.slice(0, source.indexOf("fn sampleGrid(")) +
@@ -217,6 +218,7 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       );
     for (let [name, format] of [
       ["volume", "rgba16float"],
+      ["volumeOnly", "rgba16float"],
       ["integratedPresent", this.format],
     ])
       this.pipelines[name] = await this.device.createRenderPipelineAsync({
@@ -224,7 +226,8 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
         vertex: { module: this.module, entryPoint: "fullscreen" },
         fragment: {
           module: this.module,
-          entryPoint: name,
+          entryPoint: name === "volumeOnly" ? "volume" : name,
+          constants: name === "volumeOnly" ? { volumeOnly: true } : {},
           targets: [{ format }],
         },
         primitive: { topology: "triangle-list" },
@@ -245,7 +248,7 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
         primitive: { topology: "triangle-list" },
       });
   }
-  allocate(grid, grain, w, h, fullW, fullH) {
+  allocate(grid, grain, w, h, fullW, fullH, spheres) {
     let changed = false;
     if (this.grid !== grid) {
       this.density?.destroy();
@@ -279,7 +282,13 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       this.h = h;
       this.settled = 0;
     }
-    if (this.fullW !== fullW || this.fullH !== fullH) {
+    // Keep valid, zero-initialized shader bindings without full-size attachments
+    // when the marker passes are inactive. Reallocate on either mode transition.
+    const side = spheres ? this.shadowSize || 1024 : 1;
+    if (!spheres) fullW = fullH = 1;
+    const modeChanged = this.spheres !== spheres;
+    this.spheres = spheres;
+    if (this.fullW !== fullW || this.fullH !== fullH || modeChanged) {
       this.surface?.destroy();
       this.depth?.destroy();
       this.markerIDs?.destroy();
@@ -289,23 +298,19 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       this.fullW = fullW;
       this.fullH = fullH;
     }
-    if (!this.sphereShadow) {
-      this.sphereShadow = this.texture(
-        this.shadowSize || 1024,
-        this.shadowSize || 1024,
-        1,
-        "rgba32float",
-      );
-      this.sphereDepth = this.texture(
-        this.shadowSize || 1024,
-        this.shadowSize || 1024,
-        1,
-        "depth32float",
-      );
+    if (this.sphereShadow?.width !== side || modeChanged) {
+      this.sphereShadow?.destroy();
+      this.sphereDepth?.destroy();
+      this.sphereShadow = this.texture(side, side, 1, "rgba32float");
+      this.sphereDepth = this.texture(side, side, 1, "depth32float");
     }
     return changed;
   }
-  group(name, slot = 0, overrides = {}) {
+  view(texture) {
+    if (!this.views.has(texture)) this.views.set(texture, texture.createView());
+    return this.views.get(texture);
+  }
+  group(name, slot = 0, overrides = {}, pipeline = this.pipelines[name]) {
     let resources = {
       0: { buffer: this.uniformBuffer, offset: slot * 256, size: 256 },
       1: { buffer: this.radial },
@@ -315,22 +320,22 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       5: { buffer: this.rcdf },
       6: { buffer: this.acdf },
       7: { buffer: this.cells },
-      8: this.density.createView(),
-      9: this.shadow.createView(),
-      10: this.grains.createView(),
-      11: this.images[1 - this.write].createView(),
-      12: this.surface.createView(),
-      13: this.sphereShadow.createView(),
+      8: this.view(this.density),
+      9: this.view(this.shadow),
+      10: this.view(this.grains),
+      11: this.view(this.images[1 - this.write]),
+      12: this.view(this.surface),
+      13: this.view(this.sphereShadow),
       14: this.sampler,
       17: { buffer: this.dots },
       18: { buffer: this.dotEdits },
       19: { buffer: this.markerFog },
       20: { buffer: this.markerFog },
-      21: this.markerIDs.createView(),
+      21: this.view(this.markerIDs),
       ...overrides,
     };
     return this.device.createBindGroup({
-      layout: this.pipelines[name].getBindGroupLayout(0),
+      layout: pipeline.getBindGroupLayout(0),
       entries: [
         ...new Set([
           ...bindings[name],
@@ -465,10 +470,15 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
     let u = structuredClone(input),
       w = Math.round(u.viewport[0]),
       h = Math.round(u.viewport[1]),
-      grain = Math.round(u.particles[3]);
+      show = u.particles[1] > 0.001,
+      spheres = show && u.geometry[0] > 0.5,
+      // The shader uses grain dimensions for its step count even during the
+      // last fraction of a fade, below the CPU's dot simulation threshold.
+      soft = u.particles[1] > 0 && u.geometry[0] < 0.5,
+      grain = soft ? Math.round(u.particles[3]) : 1;
     if (grain ** 3 * 4 > this.device.limits.maxStorageBufferBindingSize)
       throw Error(`This GPU cannot allocate the ${grain}³ grain grid.`);
-    this.allocate(grid, grain, w, h, fullW, fullH);
+    const resized = this.allocate(grid, grain, w, h, fullW, fullH, spheres);
     this.uniformBuffer = this.ub[this.frame % 3];
     this.termBuffer = this.termBuffers[this.frame % 3];
     this.device.queue.writeBuffer(
@@ -478,6 +488,10 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
     );
     let stateKey = JSON.stringify(Array.from(terms)),
       signature = JSON.stringify([packed(u), stateKey]);
+    // The presentation pass still needs a fresh canvas texture. Only reuse
+    // the linear image for identical deterministic frames without particles.
+    const reuseVolume = !resized && u.particles[1] === 0 && u.material[2] === 0 &&
+      signature === this.signature && this.lastImage === this.images[1 - this.write];
     if (signature !== this.signature) {
       this.settled = 0;
       this.signature = signature;
@@ -487,8 +501,7 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       u.material[2] > 0.5 && this.settled > 0
         ? Math.min(this.settled, 31) / (Math.min(this.settled, 31) + 1)
         : 0;
-    let show = u.particles[1] > 0.001,
-      delta = u.camera[3] - (this.dotTime ?? u.camera[3]);
+    const delta = u.camera[3] - (this.dotTime ?? u.camera[3]);
     const resetDots = this.dotTime == null || delta < 0 || delta > 0.5;
     const edited = !resetDots && stateKey !== this.dotKey;
     if (resetDots) this.editRemaining = 0;
@@ -517,6 +530,7 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       [2, false],
       [3, false],
     ]) {
+      if (slot === 3 ? !present : !spheres) continue;
       let v = structuredClone(u);
       v.viewport[0] = light ? this.shadowSize || 1024 : fullW;
       v.viewport[1] = light ? this.shadowSize || 1024 : fullH;
@@ -547,7 +561,7 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
             ])
           : "-1",
       grainChanged = grainKey !== this.grainKey;
-    if (grainChanged) {
+    if (grainChanged && soft) {
       command.clearBuffer(this.cells);
       if (show && u.geometry[0] < 0.5)
         this.compute(command, "depositDots", [64]);
@@ -565,8 +579,8 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
           16: this.grains.createView({ baseMipLevel: level, mipLevelCount: 1 }),
         });
       }
-      this.grainKey = grainKey;
     }
+    this.grainKey = grainKey;
     let dk = JSON.stringify([
         u.section[2],
         u.camera[3],
@@ -591,68 +605,73 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
     if (u.render[2] === 2 || show) {
       if (densityChanged) {
         this.compute(command, "densityGrid", [grid / 4, grid / 4, grid / 4], {
-          16: this.density.createView(),
+          16: this.view(this.density),
         });
         this.densityKey = dk;
       }
       if (densityChanged || grainChanged || sk !== this.shadowKey) {
         this.compute(command, "shadowGrid", [grid / 4, grid / 4, grid / 4], {
-          16: this.shadow.createView(),
+          16: this.view(this.shadow),
         });
         this.shadowKey = sk;
       }
     }
-    for (let light of [true, false]) {
+    if (spheres) {
+      for (let light of [true, false]) {
+        let p = command.beginRenderPass({
+          colorAttachments: [
+            {
+              view: this.view(light ? this.sphereShadow : this.surface),
+              clearValue: [0, 0, 0, 0],
+              loadOp: "clear",
+              storeOp: "store",
+            },
+            ...(light
+              ? []
+              : [
+                  {
+                    view: this.view(this.markerIDs),
+                    clearValue: [0, 0, 0, 0],
+                    loadOp: "clear",
+                    storeOp: "store",
+                  },
+                ]),
+          ],
+          depthStencilAttachment: {
+            view: this.view(light ? this.sphereDepth : this.depth),
+            depthClearValue: 1,
+            depthLoadOp: "clear",
+            depthStoreOp: "store",
+          },
+        });
+        const pipeline = light ? "sphere" : "surface";
+        p.setPipeline(this.pipelines[pipeline]);
+        p.setBindGroup(0, this.group(pipeline, light ? 1 : 2));
+        p.draw(6, 8192);
+        p.end();
+      }
+      this.compute(command, "markerFogPass", [8192 / 64]);
+    }
+    if (!reuseVolume) {
       let p = command.beginRenderPass({
         colorAttachments: [
           {
-            view: (light ? this.sphereShadow : this.surface).createView(),
+            view: this.view(this.images[this.write]),
             clearValue: [0, 0, 0, 0],
             loadOp: "clear",
             storeOp: "store",
           },
-          ...(light
-            ? []
-            : [
-                {
-                  view: this.markerIDs.createView(),
-                  clearValue: [0, 0, 0, 0],
-                  loadOp: "clear",
-                  storeOp: "store",
-                },
-              ]),
         ],
-        depthStencilAttachment: {
-          view: (light ? this.sphereDepth : this.depth).createView(),
-          depthClearValue: 1,
-          depthLoadOp: "clear",
-          depthStoreOp: "store",
-        },
       });
-      if (show && u.geometry[0] > 0.5) {
-        p.setPipeline(this.pipelines[light ? "sphere" : "surface"]);
-        p.setBindGroup(0, this.group(light ? "sphere" : "surface", light ? 1 : 2));
-        p.draw(6, 8192);
-      }
+      // Keep the general path even for the last nonzero sample of a dot fade.
+      const pipeline = u.particles[1] === 0 ? this.pipelines.volumeOnly : this.pipelines.volume;
+      p.setPipeline(pipeline);
+      p.setBindGroup(0, this.group("volume", 0, {}, pipeline));
+      p.draw(3);
       p.end();
+      this.lastImage = this.images[this.write];
+      this.write = 1 - this.write;
     }
-    if (show && u.geometry[0] > 0.5)
-      this.compute(command, "markerFogPass", [8192 / 64]);
-    let p = command.beginRenderPass({
-      colorAttachments: [
-        {
-          view: this.images[this.write].createView(),
-          clearValue: [0, 0, 0, 0],
-          loadOp: "clear",
-          storeOp: "store",
-        },
-      ],
-    });
-    p.setPipeline(this.pipelines.volume);
-    p.setBindGroup(0, this.group("volume"));
-    p.draw(3);
-    p.end();
-    this.lastImage = this.images[this.write];
     if (present) {
       this.lastPresented = this.context.getCurrentTexture();
       let p = command.beginRenderPass({
@@ -669,14 +688,13 @@ fn sampleGridLod(tex:texture_3d<f32>,uv:vec3f,lod:f32)->f32 {let size=vec3f(text
       p.setBindGroup(
         0,
         this.group("integratedPresent", 3, {
-          11: this.images[this.write].createView(),
+          11: this.view(this.lastImage),
         }),
       );
       p.draw(3);
       p.end();
     }
     this.device.queue.submit([command.finish()]);
-    this.write = 1 - this.write;
     this.frame++;
     this.settled++;
     return this.lastImage;

@@ -450,6 +450,9 @@ fn mediumBeta()->vec3f{
   spectrum*=3/dot(spectrum,vec3f(1));
   return mix(vec3f(1),spectrum,u.transport.w);
 }
+// Specialize the volume pass only when both particle types are absent.
+override volumeOnly: bool = false;
+
 // Front-to-back visible fog over steps of dt from near; returns radiance and updates transmission.
 fn marchFog(ro:vec3f,rd:vec3f,near:f32,dt:f32,steps:i32,jitter:f32,beta:vec3f,transmission:ptr<function,vec3f>)->vec3f{
   let mu=dot(rd,lightDirection());
@@ -459,10 +462,12 @@ fn marchFog(ro:vec3f,rd:vec3f,near:f32,dt:f32,steps:i32,jitter:f32,beta:vec3f,tr
     let psi=wave(p);
     let density=displayDensity(dot(psi,psi));
     var grain=0.0;
-    if(u.geometry.x<0.5&&u.particles.y>0){
+    if(!volumeOnly&&u.geometry.x<0.5&&u.particles.y>0){
       grain=sampleGrid(grains,rotate(p,u.orientation)*0.5+0.5,false)*u.scattering.z;
     }
     let sigma=density*u.render.y*u.particles.x+grain;
+    // Exact vacuum contributes no radiance and leaves transmission unchanged.
+    if(volumeOnly&&sigma==0.0){continue;}
     var color=vec3f(1);
     if(u.render.z<0.5){
       color=phaseColor(atan2(psi.y,psi.x)+u.material.x);
@@ -472,7 +477,7 @@ fn marchFog(ro:vec3f,rd:vec3f,near:f32,dt:f32,steps:i32,jitter:f32,beta:vec3f,tr
       let od=sampleGrid(shadows,rotate(p,u.orientation)*0.5+0.5,true);
       let tint=mix(vec3f(1),phaseColor(atan2(psi.y,psi.x)+u.material.x),u.material.y);
       var visibility=1.0;
-      if(u.geometry.x>0.5&&u.particles.y>0){
+      if(!volumeOnly&&u.geometry.x>0.5&&u.particles.y>0){
         visibility=sphereVisibility(p);
       }
       color=tint*(vec3f(u.lighting.z)+u.lighting.y*scatterLight(od*beta,mu)*visibility);
@@ -511,15 +516,15 @@ fn shadeVolume(in:VertexOut)->vec4f{
     var range=clipSection(ro,rd,vec2f(-b-sqrt(disc),-b+sqrt(disc)));
     if(range.y>range.x){
       var surface=vec4f(0);
-      if(u.geometry.x>0.5&&u.geometry.z>0.5&&u.particles.y>0){
+      if(!volumeOnly&&u.geometry.x>0.5&&u.geometry.z>0.5&&u.particles.y>0){
         surface=nearest(surfaces,in.uv);
       }
       let hit=surface.w>=range.x&&surface.w<=range.y&&surface.w>0;
-      if(hit){
+      if(!volumeOnly&&hit){
         range.y=surface.w;
       }
       var steps=clamp(i32(u.options.x),48,768);
-      if(u.geometry.x<0.5&&u.particles.y>0){
+      if(!volumeOnly&&u.geometry.x<0.5&&u.particles.y>0){
         steps=max(steps,i32(ceil((range.y-range.x)*f32(textureDimensions(grains).x)/1.2)));
       }
       var jitter=0.5;
@@ -529,7 +534,7 @@ fn shadeVolume(in:VertexOut)->vec4f{
       var transmission=vec3f(1);
       let beta=mediumBeta();
       acc=marchFog(ro,rd,range.x,(range.y-range.x)/f32(steps),steps,jitter,beta,&transmission);
-      if(hit){
+      if(!volumeOnly&&hit){
         let p=ro+rd*range.y;
         acc+=transmission*shadeMarker(p,surface.xyz,beta,cloudBounce(p,surface.xyz,beta));
       }
