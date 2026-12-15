@@ -24,8 +24,8 @@ const THUMBS = new URL('../thumbs/', import.meta.url);
 const CACHE = 'parhelion-thumbs-1';
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
 
-// FNV-1a over the preset's JSON: names a thumbnail by what it shows.
-export function presetHash(preset) {
+// Fade only affects moving trails. Still thumbnails always use fade = 1.
+export function presetHash({ fadeFactor, ...preset }) {
   let h = 0x811c9dc5;
   for (const ch of JSON.stringify(preset)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
   return (h >>> 0).toString(16).padStart(8, '0');
@@ -103,7 +103,7 @@ export class PresetGrid {
     this.el.append(add);
   }
 
-  keyFor(name) { return `${this.h} ${JSON.stringify(this.presets()[name])}`; }
+  keyFor(name) { return `${this.h} ${presetHash(this.presets()[name])}`; }
 
   // Drawn to cover the tile, cropping whatever aspect doesn't fit.
   draw(canvas, bitmap) {

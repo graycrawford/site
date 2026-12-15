@@ -371,7 +371,7 @@ export class Renderer {
     pass.draw(3);
     pass.end();
     // Auto exposure: histogram what was just shown, read back asynchronously.
-    const meter = this.onMeter && !this.metering && this.frameIndex % 4 === 0;
+    const meter = s.autoExposure && this.onMeter && !this.metering && this.frameIndex % 4 === 0;
     if (meter) {
       enc.clearBuffer(this.meter);
       const mp = enc.beginComputePass();

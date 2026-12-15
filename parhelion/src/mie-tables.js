@@ -10,7 +10,7 @@ export class MieTables {
   constructor(onReady) {
     this.onReady = onReady;
     this.count = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
-    this.spawn();
+    this.workers = null;
     this.job = 0;
     this.pending = 0;
     this.key = '';
@@ -28,8 +28,9 @@ export class MieTables {
     this.key = key;
     if (this.pending > 0) { // abandon work queued for an older index
       this.workers.forEach(w => w.terminate());
-      this.spawn();
+      this.workers = null;
     }
+    if (!this.workers) this.spawn();
     this.job++;
     this.pending = MIE_ENTRIES;
     this.data = new Float32Array(MIE_ENTRIES * (2 * MIE_ANGLES + 1));

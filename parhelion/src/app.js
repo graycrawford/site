@@ -591,6 +591,7 @@ export function start(renderer) {
     state.exposure = exposure;
     state.saturation = springs.saturation.value;
     state.headroom = CONFIG.headroom;
+    state.autoExposure = CONFIG.autoExposure;
     state.sunDisk = CONFIG.sunDisk;
     state.lift = 1 / (1 + 2 * CONFIG.shadows);
     const level = springs.skyLevel.value;
