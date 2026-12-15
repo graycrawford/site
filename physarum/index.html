@@ -45,7 +45,8 @@
   .seg button{flex:1;font:400 8px/1 sans-serif;letter-spacing:.09em;text-transform:uppercase;
     color:rgba(255,255,255,.3);background-color:rgba(255,255,255,.1);border:none;border-radius:4px;
     height:20px;padding:0;cursor:pointer;transition:all .2s ease}
-  .seg button:hover{background-color:rgba(255,255,255,.2)}
+  .seg button:disabled{opacity:.35;cursor:default}
+  .seg button:hover:not(:disabled){background-color:rgba(255,255,255,.2)}
   .seg button[aria-pressed=true]{background-color:rgba(255,255,255,.4);color:rgba(255,255,255,.6)}
 
   /* parameter rails: every parameter is a track; x/y assigns it to an axis */
@@ -215,6 +216,7 @@ const cfg={
   exposure:2.4,gamma:0.85,palette:0,
   pads:[{x:'turnAngle',y:'decay'}],
 };
+if(new URLSearchParams(location.search).get('tile')==='768')cfg.tile=768;
 /* axis domains in axis space: tgt is where you asked to go, dom springs after it */
 const tgt={x0:P.sensorAngle.f(0),x1:P.sensorAngle.f(145.5),y0:P.sensorDist.f(0),y1:P.sensorDist.f(60)};
 const dom={x0:new Spring(tgt.x0),x1:new Spring(tgt.x1),y0:new Spring(tgt.y0),y1:new Spring(tgt.y1)};
@@ -309,11 +311,18 @@ const DEPOSIT_VS=`#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uState,uP1; uniform int uStateW;
 ${PARAM_GLSL}
+#ifdef FIXED_DEPOSIT
+uniform float uDeposit;
+#endif
 out float vDep;
 void main(){
   int id=gl_VertexID; int r=id/uStateW;
   vec4 st=texelFetch(uState,ivec2(id-r*uStateW,r),0);
+#ifdef FIXED_DEPOSIT
+  vDep=uDeposit;
+#else
   vDep=fetchP(uP1,st.xy).y;
+#endif
   gl_Position=vec4((st.xy/uAtlas)*2.0-1.0,0.,1.);
   gl_PointSize=1.0;
 }`;
@@ -326,6 +335,9 @@ void main(){ o=vec4(vDep,0.,0.,1.); }`;
 const DIFFUSE_FS=`#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uTrail,uP1; uniform ivec2 uCellI; uniform float uBlend;
+#ifdef FIXED_DECAY
+uniform float uDecay;
+#endif
 ${PARAM_GLSL}
 out vec4 o;
 void main(){
@@ -336,7 +348,12 @@ void main(){
   float s=texelFetch(uTrail,ivec2(x0,y0),0).r+texelFetch(uTrail,ivec2(p.x,y0),0).r+texelFetch(uTrail,ivec2(x2,y0),0).r
          +texelFetch(uTrail,ivec2(x0,p.y),0).r+c                                   +texelFetch(uTrail,ivec2(x2,p.y),0).r
          +texelFetch(uTrail,ivec2(x0,y2),0).r+texelFetch(uTrail,ivec2(p.x,y2),0).r+texelFetch(uTrail,ivec2(x2,y2),0).r;
-  o=vec4(mix(c,s/9.0,uBlend)*fetchP(uP1,vec2(p)+0.5).x,0.,0.,1.);
+#ifndef FIXED_DECAY
+  float decay=fetchP(uP1,vec2(p)+0.5).x;
+#else
+  float decay=uDecay;
+#endif
+  o=vec4(mix(c,s/9.0,uBlend)*decay,0.,0.,1.);
 }`;
 
 const DISPLAY_FS=`#version 300 es
@@ -391,6 +408,10 @@ void main(){
 
 const P_UPDATE=prog(QUAD_VS,UPDATE_FS),P_DEPOSIT=prog(DEPOSIT_VS,DEPOSIT_FS),
       P_DIFFUSE=prog(QUAD_VS,DIFFUSE_FS),P_DISPLAY=prog(QUAD_VS,DISPLAY_FS);
+// Keep the full spatial lookup when an axis sweeps the corresponding parameter.
+const defineShader=(source,flag)=>source.replace('\n','\n#define '+flag+'\n');
+const P_FIXED_DEPOSIT=prog(defineShader(DEPOSIT_VS,'FIXED_DEPOSIT'),DEPOSIT_FS);
+const P_FIXED_DIFFUSE=prog(QUAD_VS,defineShader(DIFFUSE_FS,'FIXED_DECAY'));
 const VAO=gl.createVertexArray();
 
 function tex(w,h,ifmt,filter){
@@ -408,7 +429,7 @@ function fbo(t){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER
 const sim={atlasW:0,atlasH:0,perTile:0,total:0,stateW:1024,stateH:0,pw:0,ph:0,
   trail:[],trailFbo:[],ti:0,state:[],stateFbo:[],si:0,p0:null,p1:null,
   frame:0,steps:0,running:true,solo:null,hover:null};
-let paramsDirty=true,ticksDirty=true;
+let paramsDirty=true,ticksDirty=true,displayDirty=true;
 
 function disposeSim(){
   sim.trail.concat(sim.state).forEach(t=>t&&gl.deleteTexture(t));
@@ -418,8 +439,9 @@ function disposeSim(){
 function buildSim(){
   disposeSim();
   cfg.gridX=clamp(Math.round(cfg.gridX),1,16); cfg.gridY=clamp(Math.round(cfg.gridY),1,16);
-  const maxTile=Math.floor(MAXTEX/Math.max(cfg.gridX,cfg.gridY));
-  cfg.tile=clamp(Math.round(cfg.tile/32)*32,128,Math.min(1024,maxTile));
+  const maxTile=Math.min(1024,32*Math.floor(MAXTEX/(32*Math.max(cfg.gridX,cfg.gridY))));
+  cfg.tile=clamp(Math.round(cfg.tile/32)*32,128,maxTile);
+  syncTileControls(maxTile);
   const TS=cfg.tile,TX=cfg.gridX,TY=cfg.gridY;
   sim.atlasW=TX*TS; sim.atlasH=TY*TS;
   let per=Math.max(sim.stateW,Math.round(TS*TS*cfg.density/sim.stateW)*sim.stateW);
@@ -459,6 +481,7 @@ function uploadParams(){
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
   t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function seed(){
+  displayDirty=true;
   const TS=cfg.tile,per=sim.perTile,rng=mulberry32(0x9E3779B9);
   const loc=new Float32Array(per*3);
   for(let i=0;i<per;i++){
@@ -508,21 +531,32 @@ function step(){
   gl.bindFramebuffer(gl.FRAMEBUFFER,sim.trailFbo[sim.ti]);
   gl.viewport(0,0,sim.atlasW,sim.atlasH);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
-  gl.useProgram(P_DEPOSIT.p);
-  bt(0,sim.state[sim.si]);gl.uniform1i(P_DEPOSIT.u.uState,0);
-  bt(1,sim.p1);gl.uniform1i(P_DEPOSIT.u.uP1,1);
-  gl.uniform1i(P_DEPOSIT.u.uStateW,sim.stateW);
-  paramUniforms(P_DEPOSIT);
+  const dep=sweptAx('deposit')?P_DEPOSIT:P_FIXED_DEPOSIT;
+  gl.useProgram(dep.p);
+  bt(0,sim.state[sim.si]);gl.uniform1i(dep.u.uState,0);
+  gl.uniform1i(dep.u.uStateW,sim.stateW);
+  if(dep===P_FIXED_DEPOSIT){
+    gl.uniform1f(dep.u.uDeposit,fixedS.deposit.value);
+    gl.uniform2f(dep.u.uAtlas,sim.atlasW,sim.atlasH);
+  }else{
+    bt(1,sim.p1);gl.uniform1i(dep.u.uP1,1);
+    paramUniforms(dep);
+  }
   gl.drawArrays(gl.POINTS,0,sim.total);
   gl.disable(gl.BLEND);
 
   gl.bindFramebuffer(gl.FRAMEBUFFER,sim.trailFbo[1-sim.ti]);
-  gl.useProgram(P_DIFFUSE.p);
-  bt(0,sim.trail[sim.ti]);gl.uniform1i(P_DIFFUSE.u.uTrail,0);
-  bt(1,sim.p1);gl.uniform1i(P_DIFFUSE.u.uP1,1);
-  gl.uniform2i(P_DIFFUSE.u.uCellI,cw,ch);
-  gl.uniform1f(P_DIFFUSE.u.uBlend,cfg.diffuse);
-  paramUniforms(P_DIFFUSE);
+  const diff=sweptAx('decay')?P_DIFFUSE:P_FIXED_DIFFUSE;
+  gl.useProgram(diff.p);
+  bt(0,sim.trail[sim.ti]);gl.uniform1i(diff.u.uTrail,0);
+  gl.uniform2i(diff.u.uCellI,cw,ch);
+  gl.uniform1f(diff.u.uBlend,cfg.diffuse);
+  if(diff===P_FIXED_DIFFUSE){
+    gl.uniform1f(diff.u.uDecay,fixedS.decay.value);
+  }else{
+    bt(1,sim.p1);gl.uniform1i(diff.u.uP1,1);
+    paramUniforms(diff);
+  }
   gl.drawArrays(gl.TRIANGLES,0,3);
   sim.ti=1-sim.ti;
   sim.frame++;sim.steps++;
@@ -544,7 +578,7 @@ function layoutPlate(){
   xg.style.transform=`translateY(${-oy}px)`;
   const dpr=Math.min(window.devicePixelRatio||1,2);
   const nw=Math.max(1,Math.floor(w*dpr)),nh=Math.max(1,Math.floor(h*dpr));
-  if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;}
+  if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh;displayDirty=true;}
   ticksDirty=true;
 }
 new ResizeObserver(layoutPlate).observe(plateWrap);
@@ -580,6 +614,7 @@ function draw(){
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 
+let wasRunning=true;
 let lastT=performance.now(),fps=0,statT=0;
 function frame(now){
   const dt=(now-lastT)/1000;lastT=now;
@@ -587,14 +622,15 @@ function frame(now){
   for(const k of ALL)pm=fixedS[k].step(dt)||pm;
   for(const k in dom)dm=dom[k].step(dt)||dm;
   for(const k in view)vm=view[k].step(dt)||vm;
-  expS.step(dt);gamS.step(dt);
+  const em=expS.step(dt),gm=gamS.step(dt);
   if(pm||dm||paramsDirty){uploadParams();paramsDirty=false;}
   if(dm||vm||ticksDirty){updateTicks();ticksDirty=false;}
   if(sim.running) for(let i=0;i<cfg.steps;i++) step();
-  draw();
+  const refreshStats=sim.running!==wasRunning||(sim.running?now-statT>250:displayDirty);
+  if(sim.running||vm||em||gm||displayDirty){draw();displayDirty=false;}
   if(dt>0)fps=fps?fps*0.92+(1/dt)*0.08:1/dt;
-  if(now-statT>250){statT=now;
-    $('info').innerHTML=`<span>${(sim.total/1e6).toFixed(2)}M</span> · ${cfg.gridX}×${cfg.gridY}×${cfg.tile} · ${sim.steps} · <span>${fps.toFixed(0)}</span>fps`;}
+  if(refreshStats){statT=now;wasRunning=sim.running;
+    $('info').innerHTML=`<span>${(sim.total/1e6).toFixed(2)}M</span> · ${cfg.gridX}×${cfg.gridY}×${cfg.tile} · ${sim.steps} · <span>${sim.running?fps.toFixed(0)+"fps":"paused"}</span>`;}
   requestAnimationFrame(frame);
 }
 
@@ -624,6 +660,7 @@ function updateTicks(){
     const t=fmtV(cfg.axY,axisVal('y',c));if(e.textContent!==t)e.textContent=t;});
 }
 function setHover(t){
+  if(t?.[0]!==sim.hover?.[0]||t?.[1]!==sim.hover?.[1])displayDirty=true;
   sim.hover=t;
   const f=sim.solo||t;
   xTicks.forEach((e,i)=>e.classList.toggle('hot',!!f&&i===f[0]));
@@ -952,7 +989,17 @@ function rangeRow(parent,label,o){
   const num=d.querySelector('.num'),show=v=>num.textContent=(+v).toFixed(o.dec);
   show(o.get());
   r.oninput=()=>{show(r.value);if(o.live)o.set(+r.value);};
-  r.onchange=()=>{o.set(+r.value);r.value=o.get();show(o.get());};
+  const refresh=()=>{r.value=o.get();show(o.get());};
+  r.onchange=()=>{o.set(+r.value);refresh();};
+  return {input:r,refresh};
+}
+let syncTileControls;
+function setTile(size){
+  if(size===cfg.tile)return;
+  cfg.tile=size;
+  buildSim();
+  // Show the new seed immediately even when the simulation is paused.
+  if(!sim.running)step();
 }
 function buildField(){
   const f=$('field');f.innerHTML='';
@@ -960,7 +1007,25 @@ function buildField(){
   seg(m,[[false,'tiles'],[true,'field']],()=>cfg.cont,v=>{cfg.cont=v;paramsDirty=true;});
   rangeRow(f,'columns',{min:1,max:16,step:1,dec:0,get:()=>cfg.gridX,set:v=>{if(v!==cfg.gridX){cfg.gridX=v;buildSim();}}});
   rangeRow(f,'rows',{min:1,max:16,step:1,dec:0,get:()=>cfg.gridY,set:v=>{if(v!==cfg.gridY){cfg.gridY=v;buildSim();}}});
-  rangeRow(f,'tile',{min:128,max:1024,step:32,dec:0,get:()=>cfg.tile,set:v=>{if(v!==cfg.tile){cfg.tile=v;buildSim();}}});
+  const tile=rangeRow(f,'tile',{min:128,max:1024,step:32,dec:0,get:()=>cfg.tile,set:setTile});
+  const quality=document.createElement('div');quality.className='seg';
+  quality.setAttribute('role','group');quality.setAttribute('aria-label','Tile resolution');
+  quality.title='Changing tile size restarts the simulation';
+  f.appendChild(quality);
+  const presets=[[512,'standard · 512'],[768,'high · 768']];
+  const qualityButtons=seg(quality,presets,()=>cfg.tile,setTile);
+  syncTileControls=maxTile=>{
+    tile.input.max=maxTile;
+    tile.refresh();
+    presets.forEach(([size],i)=>quality.children[i].disabled=size>maxTile);
+    qualityButtons.paint();
+    if(location.protocol==='https:'||location.protocol==='http:'){
+      const url=new URL(location.href);
+      if(cfg.tile===768)url.searchParams.set('tile','768');
+      else if(url.searchParams.get('tile')==='768')url.searchParams.delete('tile');
+      if(url.href!==location.href)history.replaceState(history.state,'',url);
+    }
+  };
   rangeRow(f,'density',{min:0.01,max:0.35,step:0.005,dec:3,get:()=>cfg.density,set:v=>{if(v!==cfg.density){cfg.density=v;buildSim();}}});
   rangeRow(f,'diffusion',{min:0,max:1,step:0.01,dec:2,live:true,get:()=>cfg.diffuse,set:v=>cfg.diffuse=v});
   rangeRow(f,'steps',{min:1,max:8,step:1,dec:0,live:true,get:()=>cfg.steps,set:v=>cfg.steps=v});
@@ -987,7 +1052,7 @@ const EXP=[0.2,14],GAM=[0.3,2.0];
   const up=()=>{drag=false;};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
   paint();
 })();
-seg($('segPal'),[[0,'cyanotype'],[1,'ember'],[2,'mono']],()=>cfg.palette,v=>cfg.palette=v);
+seg($('segPal'),[[0,'cyanotype'],[1,'ember'],[2,'mono']],()=>cfg.palette,v=>{cfg.palette=v;displayDirty=true;});
 
 /* ---- run / seed / fit + cards ---- */
 let runSeg;
