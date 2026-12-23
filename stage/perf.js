@@ -5,6 +5,10 @@
 //                                       their frame while the grid slides)
 //   ?cap=N                              at most N tile loops play at once, the ones nearest the middle
 //   ?dpr=N                              tiles' pictures drawn at no more than N device px per px
+//   ?no=density                         phones: tiles drawn at the screen's full device px per css px, as if
+//                                       the page weren't shown shrunk (see density() below)
+//   ?no=calm                            live pages and posts load while the reel is still moving
+//   ?min=N                              a tile's loop plays from N css px wide (48)
 // ?perf shows a frame meter (frames a second, the slowest frame of the last two seconds, and the page's
 // own work per frame by part, from prof() below) with the switches as checkboxes; changing one reloads
 // the page with it. ?prof alone keeps the parts' sums in window.__prof ([ms, calls]) without the meter.
@@ -13,6 +17,34 @@ export const off = new Set((q.get('no') ?? '').split(',').filter(Boolean));
 export const cap = Math.max(0, +q.get('cap') || Infinity);
 const dprCap = +q.get('dpr') || Infinity;
 export const dpr = () => Math.min(devicePixelRatio, dprCap);
+export const loopMin = +q.get('min') || 48;
+
+// Device px a css px really covers on screen. The page has no viewport meta, so a phone lays it out 980px
+// wide and shows it shrunk (0.4×): devicePixelRatio still says 3, but a css px covers 1.2. Drawing tiles at
+// 3 is six times the pixels anyone sees, on every frame of every loop. So: what's shown at rest, and as a
+// pinch zooms in, the next step up, then the full (each step means new renderers, so not every scale in between),
+// never past devicePixelRatio. Anywhere the page isn't shown shrunk this is devicePixelRatio.
+const vv = window.visualViewport;
+const STEPS = [1, 1.6];
+// rest: the scale at which the whole layout just fits the screen, the same however far a pinch is in. Read
+// when it can change, not by every tile that asks.
+let rest = 0, zoom = 1;
+const readScale = () => { zoom = vv?.scale || 1; rest = vv ? Math.min(1, zoom * vv.width / document.documentElement.clientWidth) || 1 : 1; };
+export const shrunk = () => { if (!rest) readScale(); return rest < 0.95 && !off.has('density'); };
+export function density() {
+  const full = dpr();
+  if (!shrunk()) return full;
+  const step = STEPS.find(k => zoom <= rest * k * 1.08); // a little past a step still looks sharp
+  return step ? Math.min(full, devicePixelRatio * rest * step) : full;
+}
+// Calls f when a pinch comes to rest on another step (or the page settles into its scale as it opens).
+const watchers = new Set();
+let was = 0, resting = 0;
+export function onDensity(f) { was ||= density(); watchers.add(f); }
+vv?.addEventListener('resize', () => {
+  clearTimeout(resting);
+  resting = setTimeout(() => { readScale(); const d = density(); if (d === was) return; was = d; for (const f of watchers) f(); }, 200);
+});
 
 // prof('name', fn): runs fn, adding its time to that part's sum while the meter (or ?prof) is on.
 const timing = q.has('perf') || q.has('prof'), parts = (window.__prof = {});
@@ -25,7 +57,7 @@ if (off.has('blend')) root.add('no-blend');
 if (q.has('perf')) {
   const hud = document.createElement('div');
   hud.className = 'perf-hud';
-  const SWITCHES = [['lens', 'lens'], ['loops', 'loops'], ['worker', 'lens worker'], ['soft', 'soft text'], ['blend', 'subtitle blend'], ['corners', 'squircles'], ['hold', 'loops hold for the slide']];
+  const SWITCHES = [['lens', 'lens'], ['loops', 'loops'], ['worker', 'lens worker'], ['soft', 'soft text'], ['blend', 'subtitle blend'], ['corners', 'squircles'], ['hold', 'loops hold for the slide'], ['density', 'phone density'], ['calm', 'pages wait for rest']];
   hud.innerHTML = `<b class="fps">–</b><span class="worst"></span><span class="parts"></span>` +
     SWITCHES.map(([k, label]) => `<label><input type="checkbox" name="${k}"${off.has(k) ? '' : ' checked'}> ${label}</label>`).join('') +
     `<label>loops at once <select name="cap">${['all', 1, 2, 3, 4, 6].map(n => `<option${String(n) === (q.get('cap') ?? 'all') ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` +

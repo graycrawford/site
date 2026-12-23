@@ -11,6 +11,13 @@ s = open(os.path.join(ROOT, 'index-columns.html')).read()
 
 head = s[:s.index('<body>')]
 head = re.sub(r'\s*<meta name="viewport"[^>]*>', '', head, count=1)  # scale like the vertical page
+# What the first tiles need, asked for with the page rather than one after another as each file names the next:
+# tiles.js and all it imports, the entries it reads, and the media host's connection.
+MODULES = ['tiles', 'media', 'grid', 'spring', 'textlens', 'lens-gl', 'squircle', 'perf', 'filters']
+preload = ('  <link rel="preconnect" href="https://media.freq.workers.dev" crossorigin>\n'
+           '  <link rel="preload" href="/index-columns.html" as="fetch" crossorigin>\n'
+           + ''.join(f'  <link rel="modulepreload" href="/stage/{m}.js">\n' for m in MODULES))
+head = head.replace('  <style>', preload + '  <style>', 1)
 ident = s[s.index('    <header class="identity">'):s.index('    </header>') + len('    </header>')]
 ident = re.sub(r'\s*<div class="stage-media".*?</div>', '', ident, flags=re.S)
 ident = ident.replace('<nav class="filters"', '<i class="bar-break"></i>\n        <nav class="filters"', 1)  # where the top bar's second row starts
@@ -64,11 +71,19 @@ css = '''
     /* Flow (tiles.js): everything that changes between home and reading follows --u, 0 at home to 1 reading. */
     @property --u { syntax: '<number>'; inherits: true; initial-value: 0; }
     @property --ws { syntax: '<number>'; inherits: true; initial-value: 1; } /* a number, so the lens can read it mid-slide */
+    /* The words' own --u, in steps too fine to see (a quarter of a px of type at most; exact at both ends): a new type
+       size every frame had every tile's words shaped again on every frame, most of the slide's layout. */
+    @property --ut { syntax: '<number>'; inherits: true; initial-value: 0; }
+    .cv.flow.reading .tile { --ut: var(--u); }
+    @supports (width: round(1px, 1px)) {
+      .cv.flow.reading .tile { --ut: round(var(--u), .03125); }
+      .cv.flow.reading .tile[data-size=big] { --ut: round(var(--u), .125); } /* their type barely changes */
+    }
     .cv.reel-mode.flow.reading .pane.home { transition: none; width: calc((80 - 50 * var(--u)) * 1vw); } /* 80vw home, 30vw from the second entry on */
     .cv.reel-mode.flow.reading .tile-col { padding: calc(28px - 6px * var(--u)) calc(28px - 20px * var(--u)) 160px calc(24px - 12px * var(--u)); }
-    .cv.reel-mode.flow.reading .tile .words { font-size: calc((.84rem - .1rem * var(--u)) * var(--ws)); padding: calc(12px - 5px * var(--u)) calc(12px - 4px * var(--u)); }
-    .cv.flow.reading .tile[data-size=normal] { --ws: calc(1 - .5 * var(--u)); }
-    .cv.flow.reading .tile[data-size=mini] { --ws: calc(.5 - .25 * var(--u)); }
+    .cv.reel-mode.flow.reading .tile .words { font-size: calc((.84rem - .1rem * var(--ut)) * var(--ws)); padding: calc(12px - 5px * var(--u)) calc(12px - 4px * var(--u)); }
+    .cv.flow.reading .tile[data-size=normal] { --ws: calc(1 - .5 * var(--ut)); }
+    .cv.flow.reading .tile[data-size=mini] { --ws: calc(.5 - .25 * var(--ut)); }
     .cv.reel-mode.flow.reading:not(.deep) .reel-close { display: none; } /* nothing to close at home */
     /* The top bar across the whole window, over the grid and the reel alike, at every point of the slide. */
     /* In flow the name and filters head the grid and scroll away with it, laid out at the grid's reading width from the
@@ -236,6 +251,7 @@ css = '''
     .tile.entry { filter: none; mix-blend-mode: normal; opacity: 1; }
     .tile.entry + .tile.entry { margin-top: 0; } /* entries in text are spaced 17px apart; tiles aren't */
     .tile { background: #f3f3f5; border-radius: 10px; cursor: pointer; min-height: 0; overflow: hidden; position: relative; }
+    .tgrid .tile { content-visibility: auto; } /* off screen, its insides aren't styled or laid out as the grid slides; its size is the grid's, so nothing moves */
     .tile .still { background: #000; display: flex; inset: 0; justify-content: center; position: absolute; }
     .tile .still > img { height: 100%; object-fit: cover; width: 100%; }
     .tile .still > video { height: 100%; inset: 0; object-fit: cover; position: absolute; width: 100%; } /* under the lens; shows as is without WebGL */
@@ -343,7 +359,7 @@ body = f'''<body>
     </div></section>
   </main>
   <script type="module" src="/stage/tiles.js"></script>
-  <script type="module" src="/stage/sky.js"></script>
+  <script type="module">if (/[?&](sky|debug)/.test(location.search)) import('/stage/sky.js');</script>
   <script type="module" src="/stage/visits.js"></script>
 {FIT}
 </body>

@@ -5,6 +5,17 @@ import { mountGrid } from './grid.js';
 // Manifests change in place, and the media host once told browsers to keep them for a year: this new address
 // (bump it if that ever happens again) gets everyone the current ones. The host now has them checked each time.
 export const MANIFEST = 'manifest.json?v=2';
+// Each manifest once a visit: a tile, its column and its copies in other columns all read the same one, and
+// the host has browsers re-check it every time it's asked for.
+const manifests = new Map();
+export function manifest(base) {
+  let m = manifests.get(base);
+  if (!m) {
+    manifests.set(base, m = fetch(base + MANIFEST).then(r => { if (!r.ok) throw new Error(`${r.status} ${base}`); return r.json(); }));
+    m.catch(() => manifests.delete(base)); // a failed one is asked for again next time
+  }
+  return m;
+}
 
 // Media lives in the R2 bucket "media", served by the media Worker. A local server uses its own
 // media/ folder (so new files show before upload) unless ?media=remote asks for the live bucket.
@@ -24,7 +35,7 @@ export async function build(part, box, ctx = {}) {
     box.classList.add('grid-host');
     const grid = document.createElement('div');
     box.append(grid);
-    return mountGrid(grid, base, onFocus);
+    return mountGrid(grid, base, onFocus, await manifest(base));
   }
   if (kind === 'sphere') {
     // Latent Blend's grids on the DINOv3 hypersphere: sphere.js draws them, looping on its own.
@@ -34,7 +45,7 @@ export async function build(part, box, ctx = {}) {
   }
   if (kind === 'image') {
     // A web-size copy; the image links to the untouched original.
-    const m = await (await fetch(base + MANIFEST)).json();
+    const m = await manifest(base);
     if (m.alpha) box.classList.add('alpha'); // has transparency: shown plain, no backing or corner clip
     // m.frames: a strip of a blend's every step; hovering it shows the step in m.hero above (tiles.js)
     if (m.frames) { box.classList.add('strip'); box.strip = { frames: m.frames.map(f => base + f), cuts: m.cuts, home: m.home, hero: m.hero }; }
@@ -54,7 +65,7 @@ export async function build(part, box, ctx = {}) {
     // clicked or tapped on the page, since browsers only allow sound after that); locking plays it
     // with sound. It resumes where it left off. With the index at the front of the file, the
     // browser fetches only a little ahead of the playhead, as byte ranges.
-    const m = await (await fetch(base + MANIFEST)).json();
+    const m = await manifest(base);
     if (m.height > m.width * 1.5) box.classList.add('tall');
     const vid = Object.assign(document.createElement('video'), {
       width: m.width, height: m.height,
@@ -106,7 +117,14 @@ export async function build(part, box, ctx = {}) {
       };
       for (const e of ['fullscreenchange', 'webkitfullscreenchange', 'webkitbeginfullscreen']) vid.addEventListener(e, grow);
     }
-    const load = () => { if (!vid.src) { vid.preload = 'auto'; vid.src = base + src + (m.start ? `#t=${m.start}` : ''); } }; // m.start: where a long recording begins (its still and loop are from there)
+    let left = 0; // where it was when its file was let go (unload)
+    const load = () => {
+      if (vid.src) return;
+      vid.preload = 'auto';
+      const from = left || m.start;
+      vid.src = base + src + (from ? `#t=${from}` : '');
+      left = 0;
+    }; // m.start: where a long recording begins (its still and loop are from there)
     return {
       el: vid,
       prime: load, // fetched ahead of playing, so it starts the moment it's wanted
@@ -118,6 +136,14 @@ export async function build(part, box, ctx = {}) {
         vid.play().catch(e => { if (e?.name !== 'NotAllowedError') return; vid.muted = true; vid.play().catch(() => {}); }); // sound refused: muted instead (not when a pause cut it short)
       },
       pause() { vid.pause(); },
+      // Its column is long gone: the file and its decoder go too, to come back at the same moment.
+      unload() {
+        if (!vid.src || !vid.paused) return;
+        left = vid.currentTime;
+        delete vid.dataset.full;
+        vid.removeAttribute('src');
+        vid.load();
+      },
       sound(on) { vid.muted = !(on && navigator.userActivation?.hasBeenActive && heard()); },
     };
   }
@@ -257,9 +283,9 @@ export async function stillFor(part, want = 0) {
     return set;
   }
   // A sphere's still is its first grid's (scatter 0).
-  if (kind === 'sphere') return stillFor(`grid:${(await (await fetch(base + MANIFEST)).json()).levels[0].grid}`, want);
+  if (kind === 'sphere') return stillFor(`grid:${(await manifest(base)).levels[0].grid}`, want);
   if (!['image', 'video', 'grid'].includes(kind)) return null;
-  const m = await (await fetch(base + MANIFEST)).json();
+  const m = await manifest(base);
   // The smallest size that covers `want` (as a cover-cropped square, so by the short side).
   // In the grid, an image with a square version (m.square: a window screenshot with its
   // background extended and the window framed below the title) uses that.

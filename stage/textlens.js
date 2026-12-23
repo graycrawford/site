@@ -7,7 +7,7 @@
 // the page never waits on the GPU. A tile re-renders when its size changes; a tile with a loop
 // redraws on each of the loop's frames while it's on screen, in a worker where the browser can (the
 // GL itself is in lens-gl.js, shared with lens-worker.js).
-import { off, cap, dpr, prof } from './perf.js';
+import { off, cap, density, shrunk, onDensity, loopMin, prof } from './perf.js';
 import { S, renderer, lensed, fromPicture, own, fromVideo, window_, parseCrop } from './lens-gl.js';
 export { parseCrop };
 
@@ -20,10 +20,11 @@ function cover(g, src, sw0, sh0, dx, dy, dw, dh, crop) {
 
 // Paint the still as the tile shows it (an image cropped to cover, or every cell of a mosaic at
 // its own place) into a canvas at device pixels; that canvas is the texture.
+const pictures = still => (still.tagName === 'IMG' ? [still] : [...still.querySelectorAll('img')]);
+const decoded = still => Promise.all(pictures(still).map(i => { i.loading = 'eager'; return i.decode().catch(() => {}); })); // eager: a lazy image out of view never decodes
 async function flatten(still, w, h, dpr, crop) {
-  const imgs = still.tagName === 'IMG' ? [still] : [...still.querySelectorAll('img')];
-  imgs.forEach(i => { i.loading = 'eager'; }); // a lazy image out of view never decodes, and would hold up the queue
-  await Promise.all(imgs.map(i => i.decode().catch(() => {})));
+  const imgs = pictures(still);
+  await decoded(still);
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -91,7 +92,7 @@ const phone = matchMedia('(pointer: coarse)').matches;
 // Which loops play: every one on screen whose tile is at least LOOP_MIN css px wide there (a smaller one
 // holds its picture: a loop that size is a dozen px of motion for a whole video's decoding), or (?cap=N)
 // the N of those nearest the middle of the window.
-const LOOP_MIN = 48;
+const LOOP_MIN = loopMin;
 const visible = new Set();
 let pending = 0, held = false;
 // While the grid slides (tiles.js), every loop holds the frame it's on: the slide is the page's heaviest
@@ -116,7 +117,12 @@ if (cap < Infinity) addEventListener('scroll', schedule, { capture: true, passiv
 // while the grid eases), on it (loops play), and size.
 const hooks = new WeakMap(); // tile → { near, close, seen, size }
 const each = k => es => { for (const e of es) hooks.get(e.target)?.[k]?.(e); };
-const nearIO = new IntersectionObserver(each('near'), { rootMargin: '600px' });
+// The grid scrolls inside its pane, and a margin on the window's edge doesn't reach into a scroller: near is
+// measured from the pane itself (and from the window, for tiles in a column). A reel column's own scroller
+// needs scrollMargin, where the browser has it.
+const pane = document.querySelector('.pane.home > .scroll');
+const nearIO = new IntersectionObserver(each('near'), { rootMargin: '600px', scrollMargin: '600px' });
+const nearPaneIO = pane ? new IntersectionObserver(each('near'), { root: pane, rootMargin: '600px 0px' }) : nearIO;
 const closeIO = new IntersectionObserver(each('close'), { rootMargin: '25% 0px' });
 const seenIO = new IntersectionObserver(each('seen'));
 const sizeRO = new ResizeObserver(each('size'));
@@ -141,15 +147,16 @@ export function lensTile(tile, still, words, video = null) {
     // Sizes are in page px, so they scale with the page's zoom (below 1100px it zooms to fit).
     const r = tile.getBoundingClientRect();
     // The lens scales with the tile's words (smaller tiles, smaller type: --ws), so it never outgrows them.
-    const zoom = (tile.currentCSSZoom ?? 1) * (S.ws ? parseFloat(getComputedStyle(tile).getPropertyValue('--ws')) || 1 : 1), d = dpr();
+    const zoom = (tile.currentCSSZoom ?? 1) * (S.ws ? parseFloat(getComputedStyle(tile).getPropertyValue('--ws')) || 1 : 1), d = density();
     const w = Math.round(r.width * d), h = Math.round(r.height * d);
     const lines = textLines(words), flat = new Float32Array(32);
     lines.forEach((q, i) => flat.set([(q.left - r.left) * d, (q.top - r.top) * d, (q.right - r.left) * d, (q.bottom - r.top) * d], i * 4));
     // A whole css px of margin (the picture's edge pixels, past the tile's) where that's a whole number of
     // device px and the page isn't zoomed to fit: browsers may draw the canvas a device px off a fractional
     // tile, and with the margin the picture under it can be left unpainted (see show()). Elsewhere none,
-    // and the picture stays under the canvas as it always was.
-    return { w, h, dpr: d, m: Number.isInteger(d) && !tile.closest('.scaled') ? d : 0, unit: d * zoom, flat, n: lines.length };
+    // and the picture stays under the canvas as it always was. A phone's shrunk page (perf.js density()) has
+    // the whole device px next past a css px instead.
+    return { w, h, dpr: d, m: tile.closest('.scaled') ? 0 : Number.isInteger(d) ? d : shrunk() ? Math.ceil(d) : 0, unit: d * zoom, flat, n: lines.length };
   };
   const show = frame => {
     if (geo && frame.width !== geo.w + 2 * geo.m) { frame.close(); return; } // drawn for a size it has since left (a worker's late frame)
@@ -189,24 +196,26 @@ export function lensTile(tile, still, words, video = null) {
   // page zooming), once the size has come to rest: a grid easing narrower passes through many sizes,
   // and each would want a renderer of its own. Meanwhile the last frame stretches to fit.
   // Only tiles on or close to the screen follow every frame; one further off is redrawn as it comes close.
-  let size = '', near = false, close = false, stale = false, settle = 0;
+  let size = '', drawnAt = 0, near = false, close = false, stale = false, settle = 0;
   const check = () => {
     if (!near) return;
     if (close) refit(); else stale = true;
     clearTimeout(settle);
     settle = setTimeout(() => {
       const r = tile.getBoundingClientRect(), s = `${Math.round(r.width)}x${Math.round(r.height)}`;
-      if (s === size || r.width < 2 || r.height < 2) return;
-      size = s;
-      queue.add(render);
-      drain();
+      if ((s === size && drawnAt === density()) || r.width < 2 || r.height < 2) return;
+      size = s; drawnAt = density();
+      // Its picture first, alongside the other tiles' (one waiting on the network mustn't hold up the rest);
+      // only the drawing takes turns.
+      decoded(still).then(() => { queue.add(render); drain(); });
     }, size ? 150 : 0);
   };
   if (lens) {
     h.near = e => { near = e.isIntersecting; if (!near) forget(); check(); };
     h.close = e => { close = e.isIntersecting; if (!close) forget(); else if (stale) { stale = false; refit(); } };
     h.size = check;
-    nearIO.observe(tile); closeIO.observe(tile); sizeRO.observe(tile);
+    (tile.closest('.mention') ? nearIO : nearPaneIO).observe(tile); closeIO.observe(tile); sizeRO.observe(tile);
+    onDensity(() => { if (near) check(); });
     addEventListener('resize', check);
   }
   if (!video || reduceMotion.matches) return;

@@ -233,7 +233,9 @@ const entryOf = t => t.of ?? t.in ?? t;
 // A picture for a bookmark tab when the tile has none: the entry's own data-tab (a media folder with
 // a still: Parhelion's preset preview), else the still of its first post that has media (downloaded
 // into media/tweet-<id>/; media/tweet-stills.json lists them).
-const postStills = new Set(await fetch(`${MEDIA}tweet-stills.json`).then(r => r.ok ? r.json() : []).catch(() => []));
+// Not waited for: the grid is up before it comes, and the reel then picks its bookmarks' pictures up.
+let postStills = new Set();
+fetch(`${MEDIA}tweet-stills.json`).then(r => r.ok ? r.json() : []).catch(() => []).then(list => { postStills = new Set(list); document.dispatchEvent(new Event('tile-still')); });
 // A tile's mosaic drawn small, each cell where it sits and cropped as it is, for its bookmark.
 async function mosaicPicture(m) {
   const imgs = [...m.querySelectorAll('img')];
@@ -434,7 +436,7 @@ let wanted = t => current(t); // does this entry's column want its videos playin
 function setLive(view, live) {
   view.live = live;
   for (const f of view.el.querySelectorAll('iframe:not(.page-frame)')) {
-    if (!live && f.getAttribute('src') !== 'about:blank') { f.dataset.src = f.getAttribute('src'); f.src = 'about:blank'; }
+    if (!live && f.getAttribute('src') && f.getAttribute('src') !== 'about:blank') { f.dataset.src = f.getAttribute('src'); f.src = 'about:blank'; }
     else if (live && f.dataset.src) { f.src = f.dataset.src; delete f.dataset.src; }
   }
 }
@@ -653,7 +655,32 @@ function reelMode() {
   function drop(t, c) {
     c.playing = false;
     if (c.card) { run(t, 'hidden'); return; }
-    if (t.view?.el.isConnected) { t.view.apis.forEach(a => a?.pause?.()); setLive(t.view, false); t.view.el.remove(); }
+    if (t.view?.el.isConnected) { t.view.apis.forEach(a => a?.pause?.()); setLive(t.view, false); t.view.el.remove(); shelve(t); }
+  }
+  // Entries out of the page keep their videos loaded for a while, so going back to one is instant; past the
+  // last SHELF of them, the oldest let their files go (a phone kills a page that holds every video it has
+  // shown). They come back where they were (media.js unload()).
+  const SHELF = 6, shelf = [];
+  const unshelve = t => { const i = shelf.indexOf(t); if (i >= 0) shelf.splice(i, 1); };
+  function shelve(t) {
+    unshelve(t);
+    shelf.push(t);
+    while (shelf.length > SHELF) shelf.shift().view?.apis.forEach(a => a?.unload?.());
+  }
+  // The reel on the move. A live page starts on the thread that moves the reel (shaders, tables: hundreds of
+  // ms), so one that comes into view mid-slide shows its still until the reel rests; and posts, each a page of
+  // X's own, aren't loaded while entries fly by faster than FAST a second. (?no=calm: both load at once.)
+  const REST = 160, FAST = 3;
+  let moving = false, resting = 0, speed = 0, wasAt = 0, wasThen = 0;
+  function stir() {
+    moving = !off.has('calm');
+    clearTimeout(resting);
+    resting = setTimeout(() => { moving = false; speed = 0; if (reading) paint(); }, REST);
+  }
+  const calm = () => !moving && !drag?.on;
+  function clock() { // entries a second, from one paint to the next
+    const now = performance.now(), dt = now - wasThen;
+    if (dt > 4) { speed = dt > 200 || !moving ? 0 : Math.abs(pos.value - wasAt) / dt * 1000; wasAt = pos.value; wasThen = now; }
   }
   // A live page runs while a third or more of its column shows; covered further, it holds its last frame
   // (its own animation frames wait, see hand()), and all but covered it isn't drawn at all. Its state stays.
@@ -699,6 +726,7 @@ function reelMode() {
   }
   let sliding = 0; // the timer that lets tile loops play again once the grid rests
   function paint() {
+    clock();
     // Flow, in two phases. From home to the first entry the grid narrows to its resting width while the
     // whole row of columns slides in with its edge, one piece, nothing overlapping: once the grid rests
     // the first column shows whole wherever the window has room. Only after it do the columns stack, the
@@ -756,8 +784,13 @@ function reelMode() {
         const state = veil >= 0.98 ? 'hidden' : shows < RUN ? 'held' : 'running';
         if (state !== 'hidden' && !t.view?.el.isConnected) {
           t.view ??= render(t);
+          t.view.waiting ??= [...t.view.el.querySelectorAll('iframe.page-frame')].map(f => { const box = f.parentElement; f.remove(); return { f, box }; }); // out of the page, so not started
           c.querySelector('.body').replaceChildren(t.view.el);
-          for (const f of t.view.el.querySelectorAll('iframe.page-frame')) if (!f.handed) { f.handed = true; hand(f); }
+        }
+        // Started once it's wide enough to run and the reel is at rest; until then its still shows.
+        if (t.view?.waiting && state === 'running' && calm()) {
+          for (const { f, box } of t.view.waiting) { box.append(f); corners.observe(f); hand(f); }
+          t.view.waiting = t.view.state = null;
         }
         run(t, state);
         return;
@@ -765,11 +798,14 @@ function reelMode() {
       // Its entry (and embedded posts and videos) is loaded while any of it can show: a strip's first
       // GAP px are only padding, so below that it leaves the page, and nothing is seen to blink out.
       if (shows < GAP) { drop(t, c); return; }
+      const fast = speed > FAST;
       if (!t.view?.el.isConnected) {
         t.view ??= render(t);
+        if (fast) setLive(t.view, false);
+        unshelve(t);
         c.querySelector('.body').replaceChildren(t.view.el);
       }
-      if (!t.view.live) setLive(t.view, true);
+      if (!t.view.live && !fast) setLive(t.view, true);
       const open = shows >= LIVE * FULL;
       if (open !== c.live) { c.live = open; c.classList.toggle('open', open); }
       // Videos play (muted) wherever enough of their column shows, several at once.
@@ -794,10 +830,11 @@ function reelMode() {
   }
   function frame(now) {
     raf = 0;
-    const moving = pos.step((now - (last || now)) / 1000);
+    const on = pos.step((now - (last || now)) / 1000);
     last = now;
+    if (Math.abs(pos.target - pos.value) > 0.01) stir(); // its last hundredth of an entry counts as rest
     prof('paint', paint);
-    if (moving) raf = requestAnimationFrame(frame);
+    if (on) raf = requestAnimationFrame(frame);
   }
   let homeUntil = 0; // a re-sort just after (a filter cleared on the way) still ends at home
   homeEntry = () => { // from far along, a cut to near home first: a glide back across the whole reel takes seconds
@@ -873,7 +910,7 @@ function reelMode() {
   // page goes to the page.
   // Past the first entry the reel gives (at half speed, up to most of an entry); let go far enough
   // there and the grid comes back whole, with the left column; short of that, it springs back.
-  let still = 0;
+  let still = 0, soon = 0;
   const BACK = 0.3;
   function sideways(dx) {
     reel.classList.add('scrolling');
@@ -886,7 +923,8 @@ function reelMode() {
     }, 300);
     const step = dx / PX_PER_ENTRY * (!FLOW && pos.value < 0 && dx < 0 ? 0.5 : 1);
     pos.jump(Math.max(FLOW ? home() : -0.8, Math.min(order.length - 1, pos.value + step)));
-    paint();
+    stir();
+    soon ||= requestAnimationFrame(() => { soon = 0; prof('paint', paint); }); // once a frame, however many moves came in it
   }
   (FLOW ? cv : reel).addEventListener('wheel', e => { // flow: sideways scrolling slides from anywhere, the grid too
     if (!reading || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
@@ -966,6 +1004,7 @@ function reelMode() {
     if (!drag || e.pointerId !== drag.id) return;
     const { on, moves } = drag;
     drag = null;
+    if (on) stir(); // what waited for the finger loads once it settles
     if (!on || moves.length < 2 || e.type === 'pointercancel') return;
     // The flick's speed over its last moments, carried a little further on the spring.
     const [t0] = moves[0], [t1] = moves.at(-1), dt = Math.max(1, t1 - t0);
@@ -1371,12 +1410,21 @@ function stripSwap(box, frame) {
 // A column's videos and grids of clips play only while they're on screen: further down a long column
 // they wait, paused but already loaded (prime), so a column doesn't decode a dozen videos at once, and
 // each starts the moment it scrolls into view. The column still says when it wants them playing.
+// Only what's on screen or within a column and a half's height of it is fetched ahead: a long column's
+// videos all buffering at once would hold up the one being watched.
+const primers = new WeakMap(); // a column's scroller → its observer
+function primer(box) {
+  const root = box.closest('.scroll');
+  if (!root) return null;
+  if (!primers.has(root)) primers.set(root, new IntersectionObserver(es => { for (const e of es) { e.target.gate.close = e.isIntersecting; e.target.gate.prime(); } }, { root, rootMargin: '150% 0px' }));
+  return primers.get(root);
+}
 const onScreen = new IntersectionObserver(es => { for (const e of es) { e.target.gate.seen = e.isIntersecting; e.target.gate.sync(); } });
 function gate(api, box) {
   const { play, pause } = api;
   let want = false, on = false;
-  const g = box.gate = { seen: false, sync() { const now = want && g.seen; if (now !== on) { on = now; (now ? play : pause).call(api); } } };
-  api.play = () => { want = true; api.prime?.(); g.sync(); };
+  const g = box.gate = { seen: false, close: false, prime() { if (want && g.close) api.prime?.(); }, sync() { const now = want && g.seen; if (now !== on) { on = now; (now ? play : pause).call(api); } } };
+  api.play = () => { want = true; if (api.prime) { const p = primer(box); if (p) p.observe(box); else api.prime(); } g.prime(); g.sync(); };
   api.pause = () => { want = false; g.sync(); };
   // Back from another tab (browsers pause video in hidden ones): what should be playing plays again.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && on && api.el?.paused) play.call(api); });
