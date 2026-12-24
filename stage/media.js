@@ -2,6 +2,7 @@
 // (build) and the small still shown at rest (stillFor). Items are named "kind:id", e.g.
 // video:spc-neophon-2026, grid:arca-c2c, tweet:123, youtube:abc, image:latent-blend.
 import { mountGrid } from './grid.js';
+import { density, restDpr, onDensity } from './perf.js';
 // Manifests change in place, and the media host once told browsers to keep them for a year: this new address
 // (bump it if that ever happens again) gets everyone the current ones. The host now has them checked each time.
 export const MANIFEST = 'manifest.json?v=2';
@@ -51,12 +52,17 @@ export async function build(part, box, ctx = {}) {
     if (m.frames) { box.classList.add('strip'); box.strip = { frames: m.frames.map(f => base + f), cuts: m.cuts, home: m.home, hero: m.hero }; }
     if (m.height > m.width * 1.5) box.classList.add('tall'); // phone-shaped: held to the window's height, not the column's width
     const a = Object.assign(document.createElement('a'), { href: base + m.original });
-    a.append(Object.assign(document.createElement('img'), {
+    // The browser picks a size by css px × devicePixelRatio; on a phone, where the page shows shrunk, that's far
+    // more than the screen has (perf.js), so the width it's told is what shows, growing as a pinch zooms in.
+    const sizes = w => `${Math.ceil(w * density() / devicePixelRatio)}px`, wide = width();
+    const img = Object.assign(document.createElement('img'), {
       alt: m.alt, width: m.width, height: m.height, decoding: 'async',
-      src: base + m.srcset[0][0],
+      sizes: sizes(wide), // before srcset, so only the size it wants is fetched
       srcset: m.srcset.map(([f, w]) => `${base}${f} ${w}w`).join(', '),
-      sizes: `${width()}px`,
-    }));
+      src: base + m.srcset[0][0],
+    });
+    onDensity(() => { img.sizes = sizes(wide); });
+    a.append(img);
     box.append(a);
     return null;
   }
@@ -105,7 +111,7 @@ export async function build(part, box, ctx = {}) {
     // m.fit: a copy as wide as a column ever shows it (one resize from the full file, see the site-media
     // skill's fit.py), played while it's drawn no wider: the full file's extra pixels would only be
     // decoded and thrown away. Fullscreen switches to the full file, from the same moment.
-    const fit = m.fit && (!hdr || m.fit.hdr) && width() * devicePixelRatio <= m.fit.width * 1.1 ? (hdr ? m.fit.hdr : m.fit.web) : null;
+    const fit = m.fit && (!hdr || m.fit.hdr) && width() * restDpr() <= m.fit.width * 1.1 ? (hdr ? m.fit.hdr : m.fit.web) : null;
     const src = fit ?? full;
     if (fit) {
       const grow = () => {

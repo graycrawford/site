@@ -37,6 +37,9 @@ export function density() {
   const step = STEPS.find(k => zoom <= rest * k * 1.08); // a little past a step still looks sharp
   return step ? Math.min(full, devicePixelRatio * rest * step) : full;
 }
+// devicePixelRatio as the page shows at rest: what a column's video has to fill (one file for the visit; a pinch
+// doesn't start another).
+export const restDpr = () => (shrunk() ? devicePixelRatio * rest : devicePixelRatio);
 // Calls f when a pinch comes to rest on another step (or the page settles into its scale as it opens).
 const watchers = new Set();
 let was = 0, resting = 0;

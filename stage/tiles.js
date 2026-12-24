@@ -234,8 +234,9 @@ const entryOf = t => t.of ?? t.in ?? t;
 // a still: Parhelion's preset preview), else the still of its first post that has media (downloaded
 // into media/tweet-<id>/; media/tweet-stills.json lists them).
 // Not waited for: the grid is up before it comes, and the reel then picks its bookmarks' pictures up.
+// Checked each time: the host tells browsers to keep it for a year, though it changes in place.
 let postStills = new Set();
-fetch(`${MEDIA}tweet-stills.json`).then(r => r.ok ? r.json() : []).catch(() => []).then(list => { postStills = new Set(list); document.dispatchEvent(new Event('tile-still')); });
+fetch(`${MEDIA}tweet-stills.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []).then(list => { postStills = new Set(list); document.dispatchEvent(new Event('tile-still')); });
 // A tile's mosaic drawn small, each cell where it sits and cropped as it is, for its bookmark.
 async function mosaicPicture(m) {
   const imgs = [...m.querySelectorAll('img')];
