@@ -18,6 +18,9 @@ h2 .len { color: var(--muted); font-size: .85rem; }
 .part { align-items: start; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 .screen { aspect-ratio: 16 / 9; background: #000; border-radius: 8px; cursor: pointer; overflow: hidden; position: sticky; top: 16px; }
 .screen img, .screen video { display: block; height: 100%; object-fit: cover; width: 100%; }
+/* A talk filmed upright on a phone: the part of the frame with the speaker and the screen (all of it in fullscreen). */
+.room .screen { aspect-ratio: 5 / 4; }
+.room .screen video { object-position: 50% 35%; }
 .beats { display: grid; gap: 14px; }
 .beat { align-items: start; cursor: pointer; display: grid; gap: 14px; grid-template-columns: 112px minmax(0, 1fr); }
 .beat img { aspect-ratio: 16 / 9; border-radius: 4px; display: block; object-fit: cover; width: 100%; }

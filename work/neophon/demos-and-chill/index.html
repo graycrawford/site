@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Generating New Sounds with Neophon, a demo by Gray Crawford at Demos &amp; Chill: playing a realtime audio model through density, brightness, temperature and top K instead of notes.">
+  <title>Generating New Sounds with Neophon · Demos &amp; Chill</title>
+  <link rel="stylesheet" href="/work/talk.css">
+</head>
+<body class="room" data-media="demos-neophon-2026">
+  <header>
+    <h1>Generating New Sounds with Neophon</h1>
+    <p class="sub">Playing a realtime audio model by its probabilities instead of its notes</p>
+    <p class="meta">Gray Crawford · Demos &amp; Chill, San Francisco · January 15, 2026 · <button data-at="0">watch the recording (4½ min)</button></p>
+    <nav class="modes"><a href="#">Walkthrough</a><a href="#script">Full script</a></nav>
+  </header>
+
+  <section>
+    <h2>Introduction — <b>Past the prompts</b> <span class="len">(30 sec)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="0"><img data-frame="hero-3" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="0"><img data-frame="t-3" alt=""><p>The recording picks up with the music already going, and <b>its spectrogram</b> running along the top.</p></div>
+        <div class="beat" data-at="5"><img data-frame="t-8" alt=""><p>I don't really like thinking about the prompts so much. I prefer <b>interacting with music more directly</b>.</p></div>
+        <div class="beat" data-at="17"><img data-frame="t-20" alt=""><p>The model is Google's <b>Lyria RealTime</b>, through its API. I didn't make it; I'm a mere practitioner, making <b>the client</b>.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="0">You can even watch the spectrogram at the top and see what happens. But I don't really like thinking about the prompts so much. I prefer interacting with music more directly, and so there are these two fun XY pads here.</p>
+        <p data-at="14">These are all parameters of the MusicFX DJ Mode. Sorry, the model specifically is named Lyria RealTime. There's an API for it. I did not make this; I'm a mere practitioner, creating the client.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 1 — <b>Two pads</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="30"><img data-frame="hero-42" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="30"><img data-frame="t-34" alt=""><p>One pad is <b>density and brightness</b>. The other is <b>token probability</b>.</p></div>
+        <div class="beat" data-at="37"><img data-frame="t-42" alt=""><p>Top K sets <b>how many tokens the model may access</b>. Temperature sets how far it reaches down into <b>more and more improbable</b> ones.</p></div>
+        <div class="beat" data-at="54"><img data-frame="t-57" alt=""><p>It's a weird, abstracted way of making music. Instead of <b>this note, and then this note</b>, I'm thinking: it'd be cool if we pulled back the density, pulled out the drums some.</p></div>
+        <div class="beat" data-at="69"><img data-frame="t-74" alt=""><p>Let it exist in a <b>lighter space</b>, then come back in with the drums and raise the density.</p></div>
+        <div class="beat" data-at="84"><img data-frame="t-88" alt=""><p>I'm not trying to rigorously control every aspect of the song. It's about letting <b>the model's own improvisational tendencies</b> shine.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="30">So there are two XY pads. There's a density and brightness pad, and there's a token probability pad. You can control the top K, how many tokens you're allowing the model to access, and along the X axis you can control the temperature: how strongly it's able to reach down into these more and more improbable tokens.</p>
+        <p data-at="54">It's a weird, kind of abstracted way of approaching music creation. Instead of being like, “I want to play this note, and then this note,” you're thinking much more like, “Oh, it'd be cool if we pulled back the density, pulled out the drums some, and let it exist in this lighter space.” Maybe dampen it out some.</p>
+        <p data-at="72">And then we can come back in with the drums, increase the density, and then back in. So it's a much more flexible and improvisational method, where I'm not trying to rigorously control every aspect of the song. It's about allowing the model's own improvisational tendencies to shine.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 2 — <b>What does helicopter sound like?</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="98"><img data-frame="hero-113" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="98"><img data-frame="t-101" alt=""><p>Close all of those prompts and open <b>a totally different preset</b>, “Mi vida loca,” that a friend came up with.</p></div>
+        <div class="beat" data-at="119"><img data-frame="t-122" alt=""><p>My friend just put in the word <b>helicopter</b>. What does helicopter sound like?</p></div>
+        <div class="beat" data-at="126"><img data-frame="t-129" alt=""><p>Kind of. It's unclear this is even well represented in the training set, but it's <b>necessarily musical</b>, because the model is <b>trapped in that state</b>.</p></div>
+        <div class="beat" data-at="139"><img data-frame="t-146" alt=""><p>Then bring back <b>the hard sub-bass</b>. I can keep playing this forever.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="95">But you can really do whatever. So here, I'll just close all of these out. In fact, I'll open up a totally different preset. I'll open up one called “Mi vida loca” that my friend came up with. Let me show you the entire screen again.</p>
+        <p data-at="119">So my friend just put in the word “helicopter.” What does helicopter sound like? Kind of. It's unclear if this is even well represented in the training set, but it is necessarily musical, because the model is trapped in that state.</p>
+        <p data-at="135">Whereas if I just do straight up “Mi vida loca,” let's bring it back into this hard drum and bass sub-bass. I can just keep playing this forever.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 3 — <b>Phone off, still playing</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="154"><img data-frame="hero-178" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="154"><img data-frame="t-164" alt=""><p>The most fun part: I can <b>turn off the phone</b>, and it's still running.</p></div>
+        <div class="beat" data-at="167"><img data-frame="t-178" alt=""><p>And these are <b>live controls</b>. The bar isn't the progress of the song; it's <b>the temperature and the density</b>.</p></div>
+        <div class="beat" data-at="188"><img data-frame="t-193" alt=""><p>Say you're driving and don't want to look at your phone. Leave it on <b>a light simmer</b> and it slowly evolves, the way songs naturally do.</p></div>
+        <div class="beat" data-at="200"><img data-frame="t-205" alt=""><p>Or skip to something totally different, and skip again. <b>It feels like radio</b> in that way. I wonder what's next.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="152">The most fun part is I can just turn off the phone, and it's still running. And these are all live controls still. So this is not the progress of the song: this is the temperature and the density. I can pull the density down, and it should reduce. I can bring the temperature and the density way up again.</p>
+        <p data-at="187">And what's nice is, maybe you're driving and you don't want to look at your phone. You just leave it on a light simmer, and it will slowly evolve over time in the way that songs naturally evolve.</p>
+        <p data-at="200">Or if I want, I can skip. New song; I want to hear something totally different. Let me skip it again. It feels like radio in that way. I wonder what's next.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Closing — <b>Plucky mandolin by burbling brook</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="212"><img data-frame="hero-228" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="212"><img data-frame="t-220" alt=""><p>This one's kind of interesting, and it gives me ideas. I type in <b>“plucky mandolin by burbling brook”</b> and turn it up.</p></div>
+        <div class="beat" data-at="226"><img data-frame="t-230" alt=""><p>Pull a few of the others out. <b>Isn't this nice?</b></p></div>
+        <div class="beat" data-at="235"><img data-frame="t-240" alt=""><p>Bring the <b>drum and bass</b> back up, though. I think that's the most important part.</p></div>
+        <div class="beat" data-at="247"><img data-frame="t-262" alt=""><p>This is Neophon, and it's <b>available for all humans</b>, alongside Polyphon.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="212">This is kind of interesting. I have some ideas: let me add in, like, “plucky mandolin by burbling brook.” I'll turn that up. Let's actually pull a few of these out. Aw, isn't this nice?</p>
+        <p data-at="235">Let's bring up the drum and bass, though. I think that's the most important part.</p>
+        <p data-at="247">So this is Neophon, and it is available for all humans. These are the two applications. I've been mostly having fun with Neophon.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer><a href="/?open=neophon-2026">Neophon</a> · <a href="/work/neophon/spc-demo-night/">Neophon at SPC Demo Night</a> · <a href="/">Gray Crawford</a></footer>
+
+  <script type="module" src="/work/talk.js"></script>
+  <script type="module" src="/stage/visits.js"></script>
+</body>
+</html>
