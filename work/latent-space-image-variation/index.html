@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Latent Space Image Variation, a talk by Gray Crawford at TIAT #10, the Internet Archive: Xoromancy, realtime diffusion as a live instrument, and tools that branch images outward instead of clamping them to a grid.">
+  <title>Latent Space Image Variation · TIAT #10</title>
+  <link rel="stylesheet" href="/work/talk.css">
+</head>
+<body data-youtube="brfgTr0PJvg" data-from="1993" data-to="2430">
+  <header>
+    <h1>Latent Space Image Variation</h1>
+    <p class="sub">From dragging one slider at a time to moving through the space, and seeing the whole tree</p>
+    <p class="meta">Gray Crawford · TIAT #10, Internet Archive, San Francisco · February 23, 2025 · <button data-at="1993">watch the whole talk (7 min)</button></p>
+    <nav class="modes"><a href="#">Walkthrough</a><a href="#script">Full script</a></nav>
+  </header>
+
+  <section>
+    <h2>Introduction — <b>The deep prehistory</b> <span class="len">(45 sec)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="1993"><img data-frame="hero-2007" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="1993"><img data-frame="t-1993" alt=""><p>I'm Gray, a designer and an artist, interested in <b>latent space</b> and generative art.</p></div>
+        <div class="beat" data-at="2007"><img data-frame="t-2007" alt=""><p>Before image models built on large language models, in <b>the deep, deep prehistory</b>, this is about as good as we had.</p></div>
+        <div class="beat" data-at="2038"><img data-frame="t-2038" alt=""><p>All that time, it's been the same exchange: <b>I put in a prompt, and I get an image back</b>.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="1993">I'm Gray. I'm a designer and an artist. I'm really interested in latent space and generative art. I use Midjourney a lot, Luma, Stable Diffusion.</p>
+        <p data-at="2004">In the early days, before we had large language model–based images, in the very, very early days, the deep, deep prehistory, this is about as good as we had. And it's fascinating to see how accurate images have become.</p>
+        <p data-at="2038">But the whole time when I'm using this tool, I'm putting in a prompt and I get an image back.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 1 — <b>You are the image</b> <span class="len">(1½ min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="2045"><img data-frame="hero-2064" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="2048"><img data-frame="t-2048" alt=""><p>Artbreeder, using BigGAN, let you adjust <b>individual genes</b> of the model: slightly more alligator, a little negative peacock, a little positive velvet.</p></div>
+        <div class="beat" data-at="2064"><img data-frame="t-2064" alt=""><p>It was beautiful, but still back and forth: give a command, tune a weight, <b>wait</b>, see the response.</p></div>
+        <div class="beat" data-at="2079"><img data-frame="t-2079" alt=""><p>At CMU's STUDIO for Creative Inquiry, my friend Aman Tiwari and I made <b>Xoromancy</b>, to move through that space instantly.</p></div>
+        <div class="beat" data-at="2100"><img data-frame="t-2100" alt=""><p>Roll, pitch, yaw and XYZ of each hand: <b>twelve dimensions</b>, in direct one-to-one correspondence with your motion.</p></div>
+        <div class="beat" data-at="2119"><img data-frame="t-2119" alt=""><p>It feels very embodied. <b>You are the image.</b> You can remember, proprioceptively, the exact pocket you torqued yourself into, and get back.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="2045">In the early days, there was Artbreeder, using BigGAN. And it was beautiful to be able to adjust individual genes of this model. Maybe slightly more alligator here, maybe a little bit of negative peacock, maybe a little bit of positive velvet. But it's still this back-and-forth process where I provide a command, I tune the weight slightly, I wait, I see the response, I have to drag it. This is back in 2018, and I wanted something a little more real time.</p>
+        <p data-at="2079">I was at CMU, in the STUDIO for Creative Inquiry, and I made this tool with my friend Aman Tiwari called Xoromancy, where we wanted to move through this space in real time, instead of dragging these sliders individually and waiting. If only we could move through the space instantly.</p>
+        <p data-at="2100">The roll, pitch, yaw, and XYZ translation of each hand, for six dimensions per hand, 12 total dimensions, allowing you to traverse the latent space in direct one-to-one correspondence with your motion. You feel this connection with the output image in a way that feels very embodied. In a sense, you are the image. You can remember exactly, proprioceptively, the pocket that you torqued yourself in, and return and get back.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 2 — <b>Back to real time</b> <span class="len">(2½ min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="2134"><img data-frame="hero-2160" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="2137"><img data-frame="t-2137" alt=""><p>Text-prompted models returned us to <b>a back-and-forth conversation</b>. You say something, you wait, you get a response. The direct correspondence was gone.</p></div>
+        <div class="beat" data-at="2160"><img data-frame="t-2160" alt=""><p><b>StreamDiffusion</b> was the first thing to get me back to moving myself through latent space in real time.</p></div>
+        <div class="beat" data-at="2181"><img data-frame="t-2181" alt=""><p>You dial between preserving the video and following the prompt. There's <b>an interesting edge</b>: too far, and you lose the correspondence with the original image.</p></div>
+        <div class="beat" data-at="2199"><img data-frame="t-2199" alt=""><p>People play with it so differently with <b>immediate feedback</b>, when they see themselves in the output.</p></div>
+        <div class="beat" data-at="2214"><img data-frame="t-2214" alt=""><p>I used it for a live performance of my own music at The Lab, in the Mission. <b>You can sort of make out my shirt, my face.</b></p></div>
+        <div class="beat" data-at="2247"><img data-frame="t-2247" alt=""><p>I shared it with <b>Arca</b>, who invited me to do her visuals: intestinal polyps, and the tendrils of her fingers blending into the DJ deck.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="2134">And then we kind of returned back to a different mode with these text-prompting models, where you're in this back-and-forth conversation. You don't have this direct correspondence anymore. You say something, you wait, you get a response. And I really yearn for the days that we can move forward with that.</p>
+        <p data-at="2160">There's this model, StreamDiffusion, that came out last year, open sourced, and it's the first time that I was really able to get back to this realtime sense of moving myself through the latent space. In this case, taking an image input and transforming it with a prompt.</p>
+        <p data-at="2181">You can dial up and down how much you're preserving the original detail of the video versus ramping it closer to the prompt. And there's an interesting edge where, if you turn it too far, you lose the correspondence with the original image. It's really interesting to see how people play with this in real time, when they get this immediate feedback back from the model and they see themselves in the output.</p>
+        <p data-at="2214">I ended up using this for a live performance at The Lab, in the Mission, for my own music. You can sort of make out my shirt, my face. It's lovely to be able to move through this space in real time. I'm not dealing with a text box and waiting and getting one image back. You get this immediate feedback.</p>
+        <p data-at="2247">I shared this with the artist Arca, and she invited me to do her visuals last year, and it was truly a magical experience. She loves grotesquerie, and it was interesting to see how she was aesthetically responding to it in real time, and turning into intestinal polyps, and quite surreal stuff. Her hand touching the DJ deck, and the tendrils of her fingers blending in with the object of the DJ deck.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 3 — <b>Letting me see the tree</b> <span class="len">(1½ min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="2293"><img data-frame="hero-2318" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="2293"><img data-frame="t-2293" alt=""><p>Making images, I'm often branching. I like one, push it in a direction, get ten more: <b>a selective breeding process</b>.</p></div>
+        <div class="beat" data-at="2318"><img data-frame="t-2318" alt=""><p>The UI never let me <b>see the tree</b>. I was always seeing it in a grid.</p></div>
+        <div class="beat" data-at="2327"><img data-frame="t-2327" alt=""><p>Working with images directly, on a canvas, I naturally branch around. So I built tools where you <b>extrude out</b> an image's neighbors in the embedding.</p></div>
+        <div class="beat" data-at="2345"><img data-frame="t-2345" alt=""><p>Like one? <b>Pull it out</b>, and its children are noise injected, hyperdimensionally, around that spot. Pull again, and again.</p></div>
+        <div class="beat" data-at="2360"><img data-frame="t-2360" alt=""><p>It matches <b>my mental sense of what it's like to iterate</b>. I don't feel clamped into a grid.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="2293">The last thing I'd like to say is, when I'm making images in these image models, I'm often branching and following all these different trajectories, where I might take an image and then say, “Oh, I want to see some variants of that image, and push it in that direction,” and I get like 10 images off of that. It's like this selective breeding process, where each time you might like a set number of these, and you'll branch these off and you'll get variations.</p>
+        <p data-at="2318">And I was always feeling like the UI was not really letting me see the tree. I was always seeing it in this grid. But when I work with images directly, I naturally branch around in these canvas-based systems.</p>
+        <p data-at="2333">So I ended up building these tools for latent space traversal, where you might have images and you can sort of extrude out what are some similar images in the embedding. You'll get a bunch, and if you like this one you can pull this one out, and then these are all sort of adjacent, injecting noise hyperdimensionally around this spot. And if you like this one you can pull this down, and pull this down.</p>
+        <p data-at="2360">And it ends up matching my mental sense of what it's like to iterate. I don't feel like I'm being clamped into a grid. I'm kind of reminded of Daniel's splaying-out branching system.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Closing — <b>Cascade</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="2378"><img data-frame="hero-2395" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="2378"><img data-frame="t-2378" alt=""><p>In <b>Cascade</b>, instead of coral's orthogonal extrusion, siblings sit left and right, with their children already waiting underneath.</p></div>
+        <div class="beat" data-at="2395"><img data-frame="t-2395" alt=""><p>Drag one up and it becomes the new one, with its own children. Drill down, or pull back and <b>follow another line, generations deep</b>.</p></div>
+        <div class="beat" data-at="2410"><img data-frame="t-2410" alt=""><p>I hope we can play more with UIs that are <b>gestural and casual</b>, and not so text-bound.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="2378">This one is another version, Cascade, where instead of it going through this coral-based orthogonal extrusion, each one is situated left and right. So there are siblings here, and you can see its children already underneath it. By dragging one up, it becomes the new one, and it has its own children.</p>
+        <p data-at="2400">You can keep on drilling yourself down, or if you didn't like that one you can pull back and drill down that way, and then keep on following the generations deeper and deeper.</p>
+        <p data-at="2408">And I hope that we can start playing more with these UIs that let us interact with these models in ways that are more gestural and casual, and not so text-bound. That's it. Thank you.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer><a href="https://www.youtube.com/watch?v=brfgTr0PJvg&amp;t=1993s">Recording by TIAT</a> · <a href="/work/new-behaviors/">New Behaviors</a> · <a href="/">Gray Crawford</a></footer>
+
+  <script type="module" src="/work/talk.js"></script>
+  <script type="module" src="/stage/visits.js"></script>
+</body>
+</html>

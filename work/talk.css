@@ -14,7 +14,7 @@ h1 { font-size: 2.4rem; font-weight: 650; letter-spacing: -.01em; line-height: 1
 section { margin: 0 auto 72px; max-width: 1060px; }
 h2 { font-size: 1.15rem; font-weight: 500; margin-bottom: 18px; text-align: center; }
 h2 b { font-weight: 650; }
-h2 .len { color: var(--muted); font-size: .85rem; }
+h2 .len { color: var(--muted); font-size: .85rem; white-space: nowrap; }
 .part { align-items: start; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 .screen { aspect-ratio: 16 / 9; background: #000; border-radius: 8px; cursor: pointer; overflow: hidden; position: sticky; top: 16px; }
 .screen img, .screen video { display: block; height: 100%; object-fit: cover; width: 100%; }
@@ -36,9 +36,19 @@ footer { color: var(--muted); font-size: .85rem; margin: 0 auto; max-width: 1060
 .script p:hover, .script p.on { color: var(--link-color); }
 body.full-script .beats { display: none; }
 body.full-script .script { display: block; }
+/* A talk on YouTube, with no frames of it (talk.js): the player stays in view beside every part. */
+[data-youtube] .screen, [data-youtube] .beat img { display: none; }
+[data-youtube] .part, [data-youtube] .beat { display: block; }
+.watch { align-items: start; display: grid; gap: 36px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); margin: 0 auto; max-width: 1060px; }
+.watch .player { aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; position: sticky; top: 16px; }
+.watch .player iframe { border: 0; display: block; height: 100%; width: 100%; }
+.watch section { margin-bottom: 48px; }
+.watch h2 { text-align: left; }
 @media (max-width: 760px) {
   header { margin-top: 40px; }
   h1 { font-size: 1.9rem; }
   .part { grid-template-columns: 1fr; }
   .screen { position: relative; top: 0; }
+  .watch { gap: 28px; grid-template-columns: 1fr; }
+  .watch .player { border-radius: 0; margin: 0 -16px; top: 0; z-index: 1; }
 }

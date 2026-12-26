@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Expressive Interfaces for Latent Space, a lightning talk by Gray Crawford at the 2026 Berkeley MDes Forum on Emerging Technologies: Neophon&#x27;s grids of grids, Xoromancy, and blending images as embeddings, without words.">
+  <title>Expressive Interfaces for Latent Space · Berkeley MDes Forum</title>
+  <link rel="stylesheet" href="/work/talk.css">
+</head>
+<body data-youtube="u4vkHnlDk2E" data-from="50" data-to="490">
+  <header>
+    <h1>Expressive Interfaces for Latent Space</h1>
+    <p class="sub">How generative tools limit what we imagine asking for, and what direct movement gives back</p>
+    <p class="meta">Gray Crawford · Forum on Emerging Technologies, UC Berkeley Master of Design · March 20, 2026 · <button data-at="50">watch the whole talk (7 min)</button></p>
+    <nav class="modes"><a href="#">Walkthrough</a><a href="#script">Full script</a></nav>
+  </header>
+
+  <section>
+    <h2>Introduction — <b>What a tool lets you imagine</b> <span class="len">(1½ min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="50"><img data-frame="hero-68" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="55"><img data-frame="t-55" alt=""><p>This is about <b>our own personal agency</b>: how we explore, and <b>what we can imagine</b>.</p></div>
+        <div class="beat" data-at="68"><img data-frame="t-68" alt=""><p>Generative tools make choices, especially in how they communicate their own space, that <b>delimit the agency you have</b>, or can even imagine having.</p></div>
+        <div class="beat" data-at="84"><img data-frame="t-84" alt=""><p>Google's interface for its realtime audio model, Lyria, teaches you what's possible by listing things: harpsichord, trap beat. It's deciding <b>what is even imaginable</b> as a way to express yourself.</p></div>
+        <div class="beat" data-at="117"><img data-frame="t-117" alt=""><p>Playing with it, I was writing <b>hyper-intricate melodic descriptors</b>, and ending up in a very rich space. That's what's actually in the model.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="50">So glad to be here. Thanks so much for having me. I'm here to share two things today, and it involves agency, but our own personal agency, and how we explore and what we can imagine.</p>
+        <p data-at="68">I find often a lot of these tools that are built for generation make choices, especially in how they communicate their own exploration space, that kind of delimit the agency that you have, or that you can even imagine to have.</p>
+        <p data-at="84">As a musician, I love performing live music, and Google put out this realtime audio generation model called Lyria, and they made an interface for it where you can press play, have multiple prompts weighted together, and it's live streaming. But the decisions they made about how to teach you what's even possible here: they're just listing out types of things, like harpsichord or trap beat. It's making these decisions for you about what even is imaginable in terms of how to express yourself.</p>
+        <p data-at="117">When I was then playing with it, I was doing prompts like this, where they're just hyper-intricate melodic descriptors, and you end up with this very, very rich space. You can imagine if Google was defaulting to these as the space. But this is actually what's in the model, and what the model makes available. And I found that quite paltry.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 1 — <b>Away from text</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="145"><img data-frame="hero-175" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="145"><img data-frame="t-145" alt=""><p>I used their API to build <b>my own version of the tool</b>, Neophon. This is live.</p></div>
+        <div class="beat" data-at="175"><img data-frame="t-175" alt=""><p>The prompts and their weights are still there, but I wanted to <b>step away from text as much as possible</b>, and play in the latent space between the text forms.</p></div>
+        <div class="beat" data-at="187"><img data-frame="t-187" alt=""><p>Instead of how I'd verbally describe a piece of music, I can control <b>token improbability</b>: what's the more probable way the music might want to push forward?</p></div>
+        <div class="beat" data-at="209"><img data-frame="t-209" alt=""><p>Keep the temperature low, or widen it to explore in <b>more random directions</b>, away from the exact regions my prompts define.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="145">I used their API to build my own version of this tool, called Neophon. If you were to press play, this should be going now. Oh, wow, Tahoe doesn't allow you to move this UI. That's a regression.</p>
+        <p data-at="168">In this case there are still prompts that can be adjusted; their relative values can be moved around. But I was more interested in stepping away from text as much as possible, and playing in the interpolative latent space between the text forms.</p>
+        <p data-at="187">Instead of just thinking about exactly how I might verbally describe a piece of music, the API allows you to have access to the actual token improbability. This is a very abstracted way of controlling audio, where I'm thinking about what is the more probable way that the music might want to be pushing forward. So we can keep the temperature quite low, or I can expand it much more widely, to explore in more random directions away from the exact regions defined by my prompts.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 2 — <b>Grids of grids</b> <span class="len">(45 sec)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="220"><img data-frame="hero-238" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="220"><img data-frame="t-220" alt=""><p>Then I got dissatisfied, and wanted to move <b>between the text prompts themselves</b>. So I popped up one level: a grid where <b>each node is its own prompt set</b>.</p></div>
+        <div class="beat" data-at="238"><img data-frame="t-238" alt=""><p>Then I got sad that I couldn't change what was at each corner. I popped up once more, and now <b>each corner is its own grid</b>.</p></div>
+        <div class="beat" data-at="256"><img data-frame="t-256" alt=""><p>You're no longer thinking about what sentence might correspond to this music. You're <b>directly moving with your body</b>, moving through space.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="220">But then I got kind of dissatisfied, and I wanted to move between these text prompts themselves. So I ended up popping up one level and building an interpolatory grid, where each node is its own prompt set and you can gradually move between them.</p>
+        <p data-at="238">But then I got sad and dissatisfied that I couldn't actually change what was happening at each of those corner nodes. So I popped up one more level, and now each corner is its own grid, and you can interpolate between those grids. It means that you're no longer thinking about, what is this sentence that I could say that might correspond to this piece of music? You're just there, directly moving with your body, moving through space.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Interlude — <b>The bulk between the training samples</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="268"><img data-frame="hero-290" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="268"><img data-frame="t-268" alt=""><p>Artbreeder had a similar dynamic: one of the very earliest image generation systems, <b>before LLMs</b>.</p></div>
+        <div class="beat" data-at="290"><img data-frame="t-290" alt=""><p>It could make dogs, since it was shown photos of dogs. I was much more interested in <b>the weird regions in the bulk between the training samples</b>.</p></div>
+        <div class="beat" data-at="303"><img data-frame="t-303" alt=""><p>With my friend Aman Tiwari, that became a project mapping the <b>six degrees of freedom of each hand</b> to the first 12 components of a thousand-dimensional Z vector.</p></div>
+        <div class="beat" data-at="317"><img data-frame="t-317" alt=""><p>With motion mapped directly to output, you build up an <b>innate, proprioceptive linkage</b> between the two.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="268">There's a similar dynamic here with an older tool called Artbreeder, back in the day. It was one of the very earliest image generation systems, and this is pre-LLM. If I scroll back far enough, we can find these. I guess it was told that there was a photo of dogs, so it can make dogs like that.</p>
+        <p data-at="290">But I was much more interested in finding these weird regions of the interpolatory visual space, occupying the bulk between the training samples.</p>
+        <p data-at="303">That turned into a project that I built with my friend Aman Tiwari, where we mapped the six degrees of freedom of each hand to phase through the first 12 components of this crazy thousand-dimensional Z vector. This is back in 2019, and it was this direct mapping of your motion and the output. So you build up this innate proprioceptive linkage between your motion and the output visuals.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 3 — <b>Halfway between two images</b> <span class="len">(1½ min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="330"><img data-frame="hero-355" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="330"><img data-frame="t-330" alt=""><p>Modern edit models are seen as <b>failures when they don't reproduce their inputs precisely</b>. It feels like a noun-brain approach to creation.</p></div>
+        <div class="beat" data-at="355"><img data-frame="t-355" alt=""><p>When we build new things, the novelty comes from <b>this weird interpolative bulk</b> between the training samples.</p></div>
+        <div class="beat" data-at="367"><img data-frame="t-367" alt=""><p>To blend this image of a fellow with this image of something, I don't want to think in text, and <b>I don't have to</b>. An embedding model like DINO or CLIP points each one to a spot <b>on a hypersphere</b>.</p></div>
+        <div class="beat" data-at="393"><img data-frame="t-393" alt=""><p>Follow the <b>spherical interpolation</b> between the two, and slowly the humanness drops away into something fully abstract.</p></div>
+        <div class="beat" data-at="405"><img data-frame="t-405" alt=""><p>Halfway, there are really lovely materials, and <b>there's no sentence you could say</b> that would point to that region.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="330">The last thing that I want to touch on is how this would relate to image generation as well. Often, especially in these modern edit models, we're thinking about this exact reproduction of the inputs, and the models are seen as failures when they don't reproduce the inputs precisely. It feels like this kind of noun-brain approach to creation.</p>
+        <p data-at="355">I find that so often when we're building new things, the novelty is still there, but it's coming from this weird interpolative bulk between the training samples.</p>
+        <p data-at="367">If I can give you an example here: if I were to want to blend this image of this fellow with this image of something, I don't even want to think about it in terms of text. And it's nice, because you don't have to. You can just give this image to an image embedding model like DINO or CLIP, and you can get this very high-dimensional vector that would point to some region on a hypersphere that this image is at. And you can do the same thing with this image of this fellow.</p>
+        <p data-at="393">And then you can just follow the spherical interpolation between these two vectors, and slowly work your way as the humanness drops away and it turns into something fully abstract.</p>
+        <p data-at="405">But there's a nice point, at the halfway point, where I'm getting these really lovely materials, and there's really no sentence you could say that would point to that region. You could try stitching texts together, but you can't actually achieve the same vector that you would get if you're just using the full signal from the images themselves.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Closing — <b>Blending paints</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="423"><img data-frame="hero-441" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="423"><img data-frame="t-423" alt=""><p>At Luma I've been building <b>Latent Blend</b>, which does this along many dimensions at once, in 2D: a bilinear interpolation where some images partake more than others.</p></div>
+        <div class="beat" data-at="441"><img data-frame="t-441" alt=""><p>You see <b>the sweep of the actual space</b> between the source images.</p></div>
+        <div class="beat" data-at="448"><img data-frame="t-448" alt=""><p>It's like <b>blending paints</b>. Each blend gives you a new color, and that's the starting point for the next.</p></div>
+        <div class="beat" data-at="468"><img data-frame="t-468" alt=""><p>I love <b>directly grappling with the interpolation</b> of the inputs. It feels super high agency, because I'm not thinking about what text could correspond to the image. I'm in full image space.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="423">So this is a tool that I've been building at Luma. It's called Latent Blend, where you can do this not just along one dimension but along many dimensions. You can interpolate in 2D; this is bilinear interpolation, where this image is partaking in these slightly more than these. It's really lovely being able to see this sweep of the actual space of the images in between the image sources.</p>
+        <p data-at="448">And it becomes like you're blending paints together, and each time you blend the paints you get a new color. Now this is the starting point of a new color, and you can keep on building. And you're slowly hooking me off the stage.</p>
+        <p data-at="465">But yeah, I love feeling this direct grappling with the interpolation of the inputs, and it feels super high agency, because I'm not having to think about what text could correspond to the image. I'm just in full image space, directly. I'll leave it there. Thank you.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer><a href="https://www.youtube.com/watch?v=u4vkHnlDk2E">Recording by Berkeley MDes</a> · <a href="/?open=neophon-2026">Neophon</a> · <a href="/">Gray Crawford</a></footer>
+
+  <script type="module" src="/work/talk.js"></script>
+  <script type="module" src="/stage/visits.js"></script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Mapping Image Generation to Movement, a demo by Gray Crawford at the first AI | UX meetup: Xoromancy, extruding images into an idiosyncratic map, and interfaces that are generated rather than rendered.">
+  <title>Mapping Image Generation to Movement · AI | UX</title>
+  <link rel="stylesheet" href="/work/talk.css">
+</head>
+<body data-youtube="JdwpVKKrL2o" data-from="1763" data-to="2135">
+  <header>
+    <h1>Mapping Image Generation to Movement</h1>
+    <p class="sub">Moving through latent space by hand, and leaving a map of where you've been</p>
+    <p class="meta">Gray Crawford · AI | UX: Beyond the Textbox, Notion HQ, San Francisco · April 19, 2023 · <button data-at="1763">watch the whole talk (6 min)</button></p>
+    <nav class="modes"><a href="#">Walkthrough</a><a href="#script">Full script</a></nav>
+  </header>
+
+  <section>
+    <h2>Introduction — <b>Click generate, and wait</b> <span class="len">(45 sec)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="1763"><img data-frame="hero-1784" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="1774"><img data-frame="t-1774" alt=""><p>GANBreeder, now Artbreeder, was the first time I really encountered <b>moving through latent space</b>.</p></div>
+        <div class="beat" data-at="1784"><img data-frame="t-1784" alt=""><p>You'd dial specific genes, click generate, and <b>wait</b>. Tune it, generate, wait.</p></div>
+        <div class="beat" data-at="1800"><img data-frame="t-1800" alt=""><p>I wanted to move through latent space <b>so much faster</b>.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="1763">Awesome, thanks for having me. I'm Gray. I'm an AI designer and artist, and I'd like to show you a bit of history. If y'all remember, back in late 2018, early 2019, there was GANBreeder. It's now Artbreeder today, but it was the first time I really encountered moving through latent space.</p>
+        <p data-at="1784">Back in the day, you would have to dial specific genes, however many multiple dimensions you wanted to create, click generate, and you'd have to wait. And then you get the image, and you'd be like, okay, that's interesting. I'll tune it, I'll generate, I'll wait. Okay, that's the image, I can keep going. And I really wanted to just move through latent space so much faster.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 1 — <b>Mapped to my motion</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="1803"><img data-frame="hero-1822" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="1803"><img data-frame="t-1803" alt=""><p>With my friend Aman Tiwari, I made <b>Xoromancy</b>: a Leap Motion controller, and <b>twelve dimensions of one-to-one control</b>, six per hand.</p></div>
+        <div class="beat" data-at="1822"><img data-frame="t-1822" alt=""><p>You literally <b>move your body</b>, and find specific pockets of orientation that correlate with a specific point in BigGAN's latent space.</p></div>
+        <div class="beat" data-at="1831"><img data-frame="t-1831" alt=""><p>A lot of today's image tools are <b>still back in that old day</b>: type something, click generate, wait. You want to explore faster than that.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="1803">So I was really interested in mapping it to my motion. This is a project, Xoromancy, that I made with my friend Aman Tiwari. In this case we're using a Leap Motion controller, so we had 12 total dimensions, six DoF per hand, of one-to-one control in the latent space.</p>
+        <p data-at="1822">And so then you could just literally move your body and find specific pockets of orientation space that were correlated with a specific point in BigGAN latent space.</p>
+        <p data-at="1831">The sad part is, I feel like a lot of the image generation tools that we have now are really still back in that old day, where you're having to type something and click generate, and it's slow enough to generate the description, you're waiting, and then you finally get the answer. And you want to actually explore faster. So I think that there are a lot of domains towards mapping it onto your movement directly, and that's especially fascinating.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Demo 2 — <b>A map of decisions</b> <span class="len">(1 min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="1850"><img data-frame="hero-1872" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="1853"><img data-frame="t-1853" alt=""><p>Latent space is <b>daunting: vast and dense</b>. And the UI just accrues history upon history. Finding an old project means scrolling back for eons.</p></div>
+        <div class="beat" data-at="1872"><img data-frame="t-1872" alt=""><p>So I represent it differently. From a prompt, <b>extrude out</b> a sequence of images; drag one orthogonally, and pull out its children.</p></div>
+        <div class="beat" data-at="1890"><img data-frame="t-1890" alt=""><p>From there you're working <b>fully in image-to-image space</b>.</p></div>
+        <div class="beat" data-at="1896"><img data-frame="t-1896" alt=""><p>Each decision pulls out another branch, until you've made <b>an idiosyncratic map of your curatorial decisions</b>.</p></div>
+        <div class="beat" data-at="1908"><img data-frame="t-1908" alt=""><p>It's easier to maneuver through, because you have <b>all these landmarks</b>.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="1850">I guess some of the other issues involved with moving through latent spaces: it just becomes daunting. It's such a vast, dense space, and in a lot of the UI you're just accruing history upon history upon history, and in order to go back you'd have to scroll back for eons to find an old project.</p>
+        <p data-at="1872">So I was really interested in visually representing my arrangement a little differently. For example, if I put in a prompt input, I can extrude out a sequence of images, and then if I like any of these images I can drag it orthogonally, and that will pull out any children. So you're just working fully in image-to-image space at that point.</p>
+        <p data-at="1893">And then, based on each decision moment, you're pulling orthogonally out, and you end up creating this very idiosyncratic map of the specific curatorial decisions that you made. It ends up forming a very idiosyncratic form overall, and so it's easier to maneuver through the space, because you have all these landmarks.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Closing — <b>Not round rects forever</b> <span class="len">(45 sec)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="1915"><img data-frame="hero-1930" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="1919"><img data-frame="t-1919" alt=""><p>I'm really excited about <b>generating UI</b>: not generating code that then gets rendered classically.</p></div>
+        <div class="beat" data-at="1930"><img data-frame="t-1930" alt=""><p>What I want to show with these things is <b>how flexible our materials are</b>, and what we can actually depict.</p></div>
+        <div class="beat" data-at="1941"><img data-frame="t-1941" alt=""><p>It would be really boring to be stuck with <b>round rects forever</b>, when we can have stuff interpolate smoothly.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="1915">It should loop, but I may also be out of time. The last thing I'll say is just, I'm really excited about generating UI. Not just generating code to make UI, or render it classically. What I want to show with these things is how flexible the materials that we have are, and the material representation that we can actually depict.</p>
+        <p data-at="1938">And it would just be really boring if we were stuck with round rects forever, when we can just have stuff interpolate smoothly. And we'll eventually have our bodies just interpolating smoothly, and there's really no way around it. But I'll call that.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Questions — <b>How many sliders can a body hold?</b> <span class="len">(2½ min)</span></h2>
+    <div class="part">
+      <div class="screen" data-at="1969"><img data-frame="hero-1995" alt=""></div>
+      <div class="beats">
+        <div class="beat" data-at="1969"><img data-frame="t-1969" alt=""><p><i>How do you deal with latency, generating UI directly?</i> <b>Hardware acceleration</b>, in the future.</p></div>
+        <div class="beat" data-at="1995"><img data-frame="t-1995" alt=""><p><i>How do you keep the moments you want?</i> The way I do in conversation: we hit on something, and one of us says, <b>“oh, we should remember this.”</b> Or I freeze mid-gesture, and that keys it in.</p></div>
+        <div class="beat" data-at="2056"><img data-frame="t-2056" alt=""><p><i>Why six per hand?</i> It <b>fell out of the translation and rotation</b> of a palm.</p></div>
+        <div class="beat" data-at="2086"><img data-frame="t-2086" alt=""><p>You could map every curve of your body, but the tracking would sometimes curl a finger against what your perception was telling you, and <b>break the association</b>.</p></div>
+        <div class="beat" data-at="2107"><img data-frame="t-2107" alt=""><p>How many dimensions can a body steer coherently? It reminds me of <b>trying to spell with both hands at once</b>.</p></div>
+      </div>
+      <div class="script">
+        <p data-at="1969"><i>When you're generating UI directly, how do you deal with latency?</i> I'd probably say hardware acceleration. So, future.</p>
+        <p data-at="1995"><i>If you're navigating this latent space in a really fluid way, have you figured out any good ways to let the user get little snapshots, and gather the moments that generate what they want?</i> Totally. I often feel that experience when I'm conversing with people, and we're both just exploring this latent space conversationally together, and at some point we'll hit an ideal and be like, “Oh, that's cool. Oh, we should remember this.” That's kind of the strategy that I use when I'm trying to put a pin in it, quite multimodally. Sometimes, if I'm gesticulating to a person, I'm actually freezing that position, and that keys it in for them.</p>
+        <p data-at="2056"><i>Where you tie six degrees of freedom per hand to moving through the latent space, how did you arrive at the number six, and how many different sliders of control do you think humans can control at once?</i> Those are both great questions. Six fell out of the degrees of translation and of rotation. I think technically we were doing the quaternion, which is seven, but it's kind of like a fake extra degree there.</p>
+        <p data-at="2083">That was only purely palm position and rotation. Ostensibly you could map it to every single curve of your body. Whether or not that would be coherent, or allow users to actually arrive at meaningful movements: sometimes the tracking and stability would curl the finger against what your perception was telling you, and then you'd break the association.</p>
+        <p data-at="2107">That's a really hard question, though, in terms of how many total dimensions the human body can maneuver through in a coherent way. It kind of reminds me of trying to spell symmetrically with both hands, and how many parallel, separate directions of agency you can actually author. Which, I don't know, sounds like a challenge. Thank you very much.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer><a href="https://www.youtube.com/watch?v=JdwpVKKrL2o&amp;t=1763s">Recording by Latent Space</a> · <a href="/work/new-behaviors/">New Behaviors</a> · <a href="/">Gray Crawford</a></footer>
+
+  <script type="module" src="/work/talk.js"></script>
+  <script type="module" src="/stage/visits.js"></script>
+</body>
+</html>
